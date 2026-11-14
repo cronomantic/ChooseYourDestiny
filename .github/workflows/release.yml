@@ -12,6 +12,10 @@ name: Release packages
 # - Manually (workflow_dispatch): build the same packages and expose them as
 #   downloadable artifacts, without creating a Release (handy for testing).
 #
+# The artifacts only carry the PDFs and the packages from one job to the next
+# (the Release keeps its own copy), and they count against the account's
+# Actions storage: they are kept 1 day on a tag, 7 days on a manual run.
+#
 # The Windows package bundles the embedded Python that is committed under
 # dist/python (no download needed at build time).
 
@@ -48,6 +52,7 @@ jobs:
           name: documentation-pdf
           path: documentation/*/*.pdf
           if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 1 || 7 }}
 
   package:
     name: Package (${{ matrix.platform }})
@@ -86,6 +91,7 @@ jobs:
           name: package-${{ matrix.platform }}
           path: ChooseYourDestiny_*.zip
           if-no-files-found: error
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 1 || 7 }}
 
   release:
     name: Publish GitHub Release
