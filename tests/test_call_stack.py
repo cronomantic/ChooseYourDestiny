@@ -202,10 +202,14 @@ class TestCallStackCli(unittest.TestCase):
 
 # FLAGS[0] = 1 at the start, FLAGS[1] = 11 in the subroutine, FLAGS[2] = 22 back
 # after the menu: a RETURN that goes wrong never gets there (it used to reset).
-WAIT_TIMEOUT_GOSUB = """[[ SET 0 TO 1
-OPTION GOTO never
+# FLAGS[0] is set last: the harness takes FLAGS once two reads 0.7 s apart
+# match and one is not zero, so a flag set before the menu let it read them
+# while the menu was still waiting (a slow emulator takes over 0.7 s for its
+# 20 frames), and the test failed now and then.
+WAIT_TIMEOUT_GOSUB = """[[ OPTION GOTO never
 CHOOSE IF WAIT 20 THEN GOSUB enemies
 SET 2 TO 22
+SET 0 TO 1
 LABEL spin
 GOTO spin
 LABEL never
