@@ -50,3 +50,6 @@ parsetab.py
 # Documentation site (tools/build_site.py)
 /build/site/
 /build/site_docs/
+
+# MkDocs privacy plugin cache (fonts downloaded when building the site)
+.cache/
