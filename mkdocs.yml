@@ -18,6 +18,9 @@ theme:
   language: en
   logo: assets/cydlogo_2_gui.png
   favicon: assets/cydlogo_2_gui.png
+  # The system's fonts: by default Material loads Roboto from Google Fonts,
+  # so every visit would also reach Google.
+  font: false
   features:
     - navigation.top
     - navigation.tabs
