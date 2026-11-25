@@ -2524,6 +2524,11 @@ Up to version 1.6.6, a game was made in CYD's own folder: its script, `IMAGES`, 
 
 Then build it with `make_adv.cmd FOLDER` (or dragging the folder onto `make_adv.cmd`), `./make_adv.sh FOLDER`, or the GUI's **Open…**.
 
+Two changes of 1.7.0 show in an old game even if it builds without errors:
+
+- [`TYPERATE`](#typerate-expression) used the two bytes of its value the other way round. To keep the text at the same speed as before, multiply the value by 256: `TYPERATE 100` becomes `TYPERATE 25600`. The compiler warns about values from 1 to 255.
+- The menus no longer select with the `M` key, but with `SPACE` or `ENTER`. If your game tells the player to use `M`, change that text or give it that key with [`MENUKEY`](#menukey-varexpression-varexpression).
+
 ## Examples
 
 A comprehensive set of examples is available to test the engine's capabilities and learn from them. Each example is designed to illustrate specific features of the CYD language, from basic concepts to advanced techniques.

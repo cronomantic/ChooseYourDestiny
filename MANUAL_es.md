@@ -2524,6 +2524,11 @@ Hasta la versión 1.6.6, los juegos se hacían en la propia carpeta de CYD: su g
 
 Después compílalo con `make_adv.cmd CARPETA` (o arrastrando la carpeta sobre `make_adv.cmd`), `./make_adv.sh CARPETA`, o el botón **Abrir…** de la GUI.
 
+Dos cambios de la 1.7.0 se notan en un juego antiguo aunque compile sin errores:
+
+- [`TYPERATE`](#typerate-expression) usaba los dos bytes del valor al revés. Para que el texto salga a la misma velocidad que antes, multiplica el valor por 256: `TYPERATE 100` pasa a ser `TYPERATE 25600`. El compilador avisa de los valores de 1 a 255.
+- Los menús ya no seleccionan con la tecla `M`, sino con `SPACE` o `ENTER`. Si tu juego le dice al jugador que use la `M`, cambia ese texto o asígnale esa tecla con [`MENUKEY`](#menukey-varexpression-varexpression).
+
 ## Ejemplos
 
 Dispones de una serie de ejemplos para comprobar las capacidades del motor y aprender de ellos. Cada ejemplo está diseñado para ilustrar características específicas del lenguaje CYD, desde conceptos básicos hasta técnicas avanzadas.
