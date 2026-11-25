@@ -96,6 +96,22 @@ class TestCheckMode(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("WARNING", r.stdout)
 
+    def test_typerate_warns_about_old_values(self):
+        # Before 1.7.0 TYPERATE read its bytes swapped: 1-255 waited 256 times
+        # longer, so an old game with one of them now prints much faster.
+        r = self._run("[[ CONST slow = 100\nTYPERATE slow\nTYPERATE 0\nTYPERATE 256\n"
+                      "TYPERATE 255\nTYPERATE 25600 ]]Hi", "--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        warnings = [l for l in r.stdout.splitlines() if l.startswith("WARNING")]
+        self.assertEqual(warnings, [
+            "WARNING [CODEGEN] main.cyd:2: TYPERATE 100 now waits 100 turns per character; "
+            "before CYD 1.7.0 it waited 25600. To keep the speed of an older version, "
+            "use TYPERATE 25600",
+            "WARNING [CODEGEN] main.cyd:5: TYPERATE 255 now waits 255 turns per character; "
+            "before CYD 1.7.0 it waited 65280. To keep the speed of an older version, "
+            "use TYPERATE 65280",
+        ])
+
     def test_parser_error_fails(self):
         r = self._run("[[ GOTO nowhere ]]", "--check")
         self.assertEqual(r.returncode, 1)

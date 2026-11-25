@@ -198,6 +198,8 @@ class CydcCodegen(object):
         self.call_stack_warnings = None
         # Warnings from check_shared_variables, filled by the first generate_code.
         self.shared_var_warnings = None
+        # Warnings from check_typerate, filled by the first generate_code.
+        self.typerate_warnings = None
 
     def _at(self, statement):
         self._cur_loc = getattr(statement, "loc", None)
@@ -887,6 +889,23 @@ class CydcCodegen(object):
                         "{loc}: Variable {num} is '{name}' in {file}, and here it is reached from '{via}'"
                     )
                 warnings.append(msg.format(num=num, name=name, file=dfile, loc=loc, via=via))
+        return warnings
+
+    def check_typerate(self, code):
+        """TYPERATE n with n from 1 to 255. Before CYD 1.7.0 the interpreter
+        read its value with the bytes swapped, so those values waited n * 256
+        turns: an old game with one now prints much faster. Returns a list of
+        warning messages."""
+        warnings = []
+        for t in code:
+            if t and t[0] == "TYPERATE" and len(t) == 3:
+                value = t[1] | (t[2] << 8)
+                if 1 <= value <= 255:
+                    warnings.append(self._(
+                        "{loc}: TYPERATE {value} now waits {value} turns per character; "
+                        "before CYD 1.7.0 it waited {old}. To keep the speed of an "
+                        "older version, use TYPERATE {old}"
+                    ).format(loc=getattr(t, "loc", None) or "?", value=value, old=value * 256))
         return warnings
 
     def code_extract_data(self, code):
@@ -1801,6 +1820,8 @@ class CydcCodegen(object):
             self.call_stack_warnings = self.check_call_stack(code)
         if self.shared_var_warnings is None:
             self.shared_var_warnings = self.check_shared_variables()
+        if self.typerate_warnings is None:
+            self.typerate_warnings = self.check_typerate(code)
 
         if code is None or len(code) == 0:
             code = [("END",)]

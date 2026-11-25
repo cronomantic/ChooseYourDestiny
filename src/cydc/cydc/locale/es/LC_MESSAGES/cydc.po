@@ -1680,6 +1680,10 @@ msgid "don't warn when a variable declared in one file (such as a library's) is 
 msgstr "no avisar cuando una variable declarada en un fichero (como las de una librería) se usa desde otro fichero con otro nombre o por su número"
 
 #: src/cydc/cydc/cydc_codegen.py
+msgid "{loc}: TYPERATE {value} now waits {value} turns per character; before CYD 1.7.0 it waited {old}. To keep the speed of an older version, use TYPERATE {old}"
+msgstr "{loc}: TYPERATE {value} espera ahora {value} vueltas por carácter; antes de CYD 1.7.0 esperaba {old}. Para la velocidad de una versión anterior, usa TYPERATE {old}"
+
+#: src/cydc/cydc/cydc_codegen.py
 msgid "{loc}: Variable {num} is '{name}' in {file}, and here it is declared again as '{other}': both share it"
 msgstr "{loc}: La variable {num} es '{name}' en {file}, y aquí se declara otra vez como '{other}': las dos la comparten"
 

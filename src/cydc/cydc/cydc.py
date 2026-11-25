@@ -129,6 +129,8 @@ def emit_codegen_warnings(codegen, args):
     if not args.no_warn_shared_vars:
         for w in codegen.shared_var_warnings or ():
             emit_warning("CODEGEN", w)
+    for w in codegen.typerate_warnings or ():
+        emit_warning("CODEGEN", w)
 
 
 def write_debug_map(codegen, path):
