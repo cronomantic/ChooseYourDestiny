@@ -205,6 +205,8 @@ Además, también puede mostrar imágenes comprimidas y almacenadas en el mismo 
   - [Juego de caracteres](#juego-de-caracteres)
   - [Códigos de error](#códigos-de-error)
   - [Herramientas externas](#herramientas-externas)
+    - [CYD Studio](#cyd-studio)
+    - [CYD Player](#cyd-player)
     - [ZX Story Flow](#zx-story-flow)
   - [Referencias y agradecimientos](#referencias-y-agradecimientos)
   - [Licencias](#licencias)
@@ -2953,7 +2955,22 @@ En el caso de esxDOS, el error más habitual es el 5 (No such file or directory)
 
 ## Herramientas externas
 
-Herramientas de otros autores que pueden ayudarte a crear aventuras con CYD. No forman parte de CYD: cada una tiene su autor, su licencia y su forma de uso.
+Herramientas de otros autores para crear aventuras con CYD y para jugarlas. No forman parte de CYD: cada una tiene su autor, su licencia y su forma de uso.
+
+### CYD Studio
+
+Editor visual de librojuegos para CYD que funciona en el navegador, también sin conexión. La historia se dibuja como un grafo de escenas, con los enlaces rotos en rojo; cada escena se escribe con la sintaxis de CYD y se puede probar en un simulador de Spectrum integrado. Exporta el guion `.cyd`, o un proyecto `.zip` listo para compilar con su `cyd_project.ini`, las imágenes y los scripts de compilación, y convierte imágenes PNG o JPG en pantallas `.scr`.
+
+- Autor: Tranqui69
+- Para usarlo: [casioriginal.com/cyd/cyd-editor](https://casioriginal.com/cyd/cyd-editor/)
+- Código fuente: [github.com/hadessoft/cyd-editor](https://github.com/hadessoft/cyd-editor)
+
+### CYD Player
+
+Biblioteca de aventuras hechas con CYD que se juegan en el navegador, sin instalar nada, con un emulador de Spectrum integrado. Cada juego tiene su ficha, su portada y sus controles, y se puede jugar con el teclado o con un joystick Kempston.
+
+- Autor: Tranqui69
+- Para jugar: [casioriginal.com/cyd/cyd-games](https://casioriginal.com/cyd/cyd-games/)
 
 ### ZX Story Flow
 
@@ -2977,7 +2994,7 @@ Editor visual de aventuras por opciones que funciona en el navegador. Cada panta
 - [Sergey.V.Bulba](http://bulba.untergrund.net) por el reproductor de Vortex Tracker.
 - Augusto Ruiz por el [reproductor de WyzTracker](https://github.com/AugustoRuiz/WYZPlayer).
 - Al equipo responsable del ensamblador [SjASMPlus](https://github.com/z00m128/sjasmplus).
-- [Tranqui69](https://mastodon.social/@tranqui69) por el logotipo y su apoyo.
+- [Tranqui69](https://mastodon.social/@tranqui69) por el logotipo, el editor [CYD Studio](#cyd-studio), el [CYD Player](#cyd-player) y su apoyo.
 - XimoKom, Javier Fopiani y Fran Kapilla por su inestimable ayuda en las pruebas del motor.
 - Pablo Martínez Merino por la ayuda con el testeo en Linux y ejemplos.
 - Sergio ThePoPe por meterme el gusanillo del +3.

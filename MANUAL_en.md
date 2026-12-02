@@ -205,6 +205,8 @@ In addition, it can also display compressed images stored on the same disk, as w
   - [Character set](#character-set)
   - [Error codes](#error-codes)
   - [External tools](#external-tools)
+    - [CYD Studio](#cyd-studio)
+    - [CYD Player](#cyd-player)
     - [ZX Story Flow](#zx-story-flow)
   - [Acknowledgements](#acknowledgements)
   - [Licenses](#licenses)
@@ -2953,7 +2955,22 @@ For esxDOS, the most common error is 5 (No such file or directory), which usuall
 
 ## External tools
 
-Tools by other authors that can help you make adventures with CYD. They are not part of CYD: each has its own author, license and way of use.
+Tools by other authors to make adventures with CYD and to play them. They are not part of CYD: each has its own author, license and way of use.
+
+### CYD Studio
+
+A visual gamebook editor for CYD that runs in the browser, offline too. You draw the story as a graph of scenes, with broken links in red; each scene is written in CYD's syntax and can be tried in a built-in Spectrum simulator. It exports the `.cyd` script, or a `.zip` project ready to build with its `cyd_project.ini`, the images and the build scripts, and it turns PNG or JPG images into `.scr` screens.
+
+- Author: Tranqui69
+- To use it: [casioriginal.com/cyd/cyd-editor](https://casioriginal.com/cyd/cyd-editor/)
+- Source code: [github.com/hadessoft/cyd-editor](https://github.com/hadessoft/cyd-editor)
+
+### CYD Player
+
+A library of adventures made with CYD that you play in the browser, with nothing to install, on a built-in Spectrum emulator. Each game has its page, cover and controls, and can be played with the keyboard or a Kempston joystick.
+
+- Author: Tranqui69
+- To play: [casioriginal.com/cyd/cyd-games](https://casioriginal.com/cyd/cyd-games/)
 
 ### ZX Story Flow
 
@@ -2977,7 +2994,7 @@ A visual editor for choice-based adventures that runs in the browser. Each scree
 - [Sergey.V.Bulba](http://bulba.untergrund.net) for the Vortex Tracker player.
 - Augusto Ruiz for the [WyzTracker player](https://github.com/AugustoRuiz/WYZPlayer).
 - The team behind the [SjASMPlus](https://github.com/z00m128/sjasmplus) assembler.
-- [Tranqui69](https://mastodon.social/@tranqui69) for the logo and support.
+- [Tranqui69](https://mastodon.social/@tranqui69) for the logo, the [CYD Studio](#cyd-studio) editor, the [CYD Player](#cyd-player) and support.
 - XimoKom, Javier Fopiani, and Fran Kapilla for their invaluable help testing the engine.
 - Pablo Martínez Merino for help with Linux testing and examples.
 - Sergio ThePoPe for getting me interested in the +3.
