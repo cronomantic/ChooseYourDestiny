@@ -195,6 +195,9 @@ class TestHelpers(unittest.TestCase):
                              os.path.join(wd, "JUEGO.DSK"))
             self.assertIsNone(gui.find_compiled_file("128k", "juego", wd))
             self.assertIsNone(gui.find_compiled_file("48k", "juego", os.path.join(wd, "no")))
+            open(os.path.join(wd, "aventuralarga.zxv"), "w").close()  # not cut
+            self.assertEqual(gui.find_compiled_file("zxv", "aventuralarga", wd),
+                             os.path.join(wd, "aventuralarga.zxv"))
 
     def test_source_is_found_under_the_project(self):
         with tempfile.TemporaryDirectory() as wd:

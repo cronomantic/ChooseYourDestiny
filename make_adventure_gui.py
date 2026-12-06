@@ -180,6 +180,9 @@ _PROJECT_KEYS = [
     ("pause_after_load",   "var_pause_after_load",   "str"),
     ("keep_temp",          "var_keep_temp",          "bool"),
     ("backup",             "var_backup_cyd",         "bool"),
+    ("samples",            "var_samples_path",       "str"),
+    ("ayfx",               "var_ayfx_file",          "str"),
+    ("zxv_mode",           "var_zxv_mode",           "int"),
 ]
 
 # Keys of the old JSON settings that were the game's: kept for the first
@@ -479,6 +482,8 @@ def find_compiled_file(model, game_name, output_path):
         ext = ".dsk"
     elif model in ("mld", "mld128"):
         ext = ".mld"
+    elif model == "zxv":
+        ext = ".zxv"
     else:
         ext = ".tap"
     wanted = {n.lower() + ext for n in (game_name, game_name[:10], game_name[:8])}
@@ -793,6 +798,8 @@ class SettingsDialog(tk.Toplevel):
             (_("Loading screen (.scr):"), self.app.var_load_scr, "file"),
             (_("Tokens file:"), self.app.var_tokens_file, "file"),
             (_("Charset file:"), self.app.var_charset_file, "file"),
+            (_("Samples path (ZX-V):"), self.app.var_samples_path, "dir"),
+            (_("AYFX bank (ZX-V):"), self.app.var_ayfx_file, "file"),
             (_("INCLUDE folders:"), self.app.var_include_paths, "dirs"),
             (_("INCLUDE LIB folders:"), self.app.var_lib_paths, "dirs"),
             (_("IMPORT folders:"), self.app.var_import_paths, "dirs"),
@@ -956,9 +963,13 @@ class SettingsDialog(tk.Toplevel):
                  _("Also write AUTOBOOT.BAS and ESXDOS.CFG so the game starts on "
                    "its own when the Spectrum is switched on (esxdos 0.8.7 or "
                    "later).")),
+                ("512x384 screen, 64x48 characters (ZX-V only)", app.var_zxv_mode,
+                 _("ZX-V's mode 1: twice the text per screen. Without it, the "
+                   "Spectrum's 256x192.")),
             ]),
         ]
         autoboot_chk = None
+        zxv_mode_chk = None
         for g, (title, options) in enumerate(groups):
             frame = ttk.LabelFrame(groups_frame, text=title)
             frame.grid(row=g // 2, column=g % 2, sticky=tk.NSEW, padx=3, pady=3)
@@ -968,15 +979,19 @@ class SettingsDialog(tk.Toplevel):
                 Tooltip(chk, help_text)
                 if var is app.var_autoboot:
                     autoboot_chk = chk
+                if var is app.var_zxv_mode:
+                    zxv_mode_chk = chk
 
-        # Autoboot is ESXDOS-only: the checkbox is enabled only while the ESXDOS
-        # target is selected, and cleared otherwise.
+        # Autoboot is ESXDOS-only and the screen mode ZX-V-only: each checkbox
+        # is enabled only while its target is selected, and cleared otherwise.
         def _sync_autoboot(*_):
-            if self.app.var_target.get() == "esxdos":
-                autoboot_chk.config(state=tk.NORMAL)
-            else:
-                autoboot_chk.config(state=tk.DISABLED)
-                self.app.var_autoboot.set(False)
+            for chk, var, target, off in ((autoboot_chk, self.app.var_autoboot, "esxdos", False),
+                                          (zxv_mode_chk, self.app.var_zxv_mode, "zxv", 0)):
+                if self.app.var_target.get() == target:
+                    chk.config(state=tk.NORMAL)
+                else:
+                    chk.config(state=tk.DISABLED)
+                    var.set(off)
 
         trace = self.app.var_target.trace_add("write", _sync_autoboot)
         # The dialog goes away but the variable stays: drop the trace with it,
@@ -1247,6 +1262,9 @@ class MakeAdventureGUI:
         self.var_use_wyz = tk.BooleanVar()
         self.var_disk_720 = tk.BooleanVar()
         self.var_autoboot = tk.BooleanVar()
+        self.var_samples_path = tk.StringVar()
+        self.var_ayfx_file = tk.StringVar()
+        self.var_zxv_mode = tk.IntVar()
         self.var_max_errors = tk.IntVar()
         self.var_token_format = tk.StringVar()
         self.var_warn_unused = tk.BooleanVar()
@@ -1683,7 +1701,7 @@ class MakeAdventureGUI:
         )
         target_frame = ttk.Frame(project_frame)
         target_frame.grid(row=r, column=1, columnspan=2, sticky=tk.W, **pad)
-        # Two rows of three, so they fit in the window's minimum width.
+        # Rows of three, so they fit in the window's minimum width.
         for i, (val, label) in enumerate([
             ("48k", "48K (TAP)"),
             ("128k", "128K (TAP)"),
@@ -1691,6 +1709,7 @@ class MakeAdventureGUI:
             ("mld", "Dandanator (MLD) ⚠ exp."),
             ("mld128", "Dandanator 128K (MLD) ⚠ exp."),
             ("esxdos", "ESXDOS/divMMC (SD)"),
+            ("zxv", "ZX-V (ZXV)"),
         ]):
             ttk.Radiobutton(
                 target_frame, text=label, variable=self.var_target, value=val
@@ -2137,6 +2156,16 @@ class MakeAdventureGUI:
             if zesarux is None:
                 self._log(_("ZEsarUX not found in {} (a zesarux or ZEsarUX-* folder) "
                             "or on the PATH.").format(self.paths["tools_path"]))
+                return
+
+            if model == "zxv":
+                self._log(
+                    _(
+                        "ZEsarUX can't run ZX-V programs. Copy the .zxv file to "
+                        "the ZX-V's card (or its emulator's folder) and LOAD it, "
+                        "or use the default application."
+                    )
+                )
                 return
 
             if model == "mld" or model == "mld128":

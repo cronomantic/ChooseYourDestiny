@@ -143,12 +143,13 @@ class _TrackedStoreTrue(argparse._StoreTrueAction):
 _PATH_OPTIONS = {
     "output_path": "output", "images_path": "images", "tracks_path": "tracks",
     "sfx_asm_file": "sfx", "load_scr_file": "load_scr", "tokens_file": "tokens",
-    "charset_file": "charset",
+    "charset_file": "charset", "samples_path": "samples", "ayfx_bank": "ayfx",
 }
 _VALUE_OPTIONS = {
     "image_lines": "image_lines", "min_length": "min_length", "max_length": "max_length",
     "superset_limit": "superset_limit", "max_errors": "max_errors",
     "token_format": "token_format", "pause_after_load": "pause_after_load",
+    "zxv_mode": "zxv_mode",
 }
 _FLAG_OPTIONS = {
     "use_wyz_tracker": "use_wyz", "slice_texts": "slice_texts",
@@ -502,6 +503,23 @@ def main():
         action="store_true",
         default=False,
         help=_("[esxdos] also emit AUTOBOOT.BAS + ESXDOS.CFG for SD autoboot"),
+    )
+    arg_parser.add_argument(
+        "--zxv-mode",
+        type=int,
+        choices=[0, 1],
+        help=_("[zxv] screen mode: 0 = 256x192, 32x24 characters; 1 = 512x384, 64x48 characters"),
+    )
+    arg_parser.add_argument(
+        "-smp",
+        "--samples-path",
+        type=dir_path,
+        help=_("[zxv] path to the directory with the samples (NNN.wav) for SAMPLE"),
+    )
+    arg_parser.add_argument(
+        "-afb",
+        "--ayfx-bank",
+        help=_("[zxv] path to the AYFX bank (.afb) for AYFX"),
     )
     arg_parser.add_argument(
         "--compiler",

@@ -4,8 +4,8 @@
 #  ChooseYourDestiny - Adventure Builder Script (Linux/macOS/BSD/Unix)
 # ===============================================================================
 #  This script compiles a project (a folder with a game, and its
-#  cyd_project.ini) into a TAP, DSK, or MLD file for the ZX Spectrum 48k,
-#  128k, +3, esxDOS (divMMC) or Dandanator MLD target.
+#  cyd_project.ini) into a TAP, DSK, MLD or ZXV file for the ZX Spectrum 48k,
+#  128k, +3, esxDOS (divMMC) or Dandanator MLD target, or for ZX-V.
 #
 #  Usage: ./make_adv.sh [PROJECT] [TARGET]
 #
@@ -26,8 +26,8 @@ set -e  # Exit on error
 PROJECT=""
 
 # Target platform, instead of the project's: 48k, 128k (for TAP), plus3 (for
-# DSK), esxdos (TAP + DAT for the SD card), mld, or mld128 (for MLD). Empty:
-# the project's.
+# DSK), esxdos (TAP + DAT for the SD card), mld, or mld128 (for MLD), zxv (for
+# ZX-V). Empty: the project's.
 TARGET=""
 
 # Name of the game, instead of the project's (empty: the project's). The
@@ -81,7 +81,7 @@ SCRIPT_DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
 # Arguments: the project and the target, in any order.
 for ARG in "$@"; do
     case "${ARG,,}" in
-        48k|128k|plus3|esxdos|mld|mld128) TARGET="${ARG,,}" ;;
+        48k|128k|plus3|esxdos|mld|mld128|zxv) TARGET="${ARG,,}" ;;
         *) PROJECT="${ARG}" ;;
     esac
 done
@@ -174,6 +174,7 @@ echo "==========================================================================
 case "${TARGET}" in
     plus3)      EXT_GLOB="[dD][sS][kK]" ;;
     mld|mld128) EXT_GLOB="[mM][lL][dD]" ;;
+    zxv)        EXT_GLOB="[zZ][xX][vV]" ;;
     *)          EXT_GLOB="[tT][aA][pP]" ;;
 esac
 OUTPUT_FILE=""
@@ -254,6 +255,9 @@ if [ "${RUN_EMULATOR}" == "internal" ]; then
     if [ "${TARGET}" == "mld" ] || [ "${TARGET}" == "mld128" ]; then
         echo "Warning: internal emulator launch is not configured for MLD cartridges."
         echo "         Use RUN_EMULATOR=custom or load ${OUTPUT_FILE} manually."
+    elif [ "${TARGET}" == "zxv" ]; then
+        echo "Warning: ZEsarUX can't run ZX-V programs. Copy ${OUTPUT_FILE} to the ZX-V's"
+        echo "         card (or its emulator's folder) and LOAD it, or use RUN_EMULATOR=custom."
     elif [ -z "${ZESARUX}" ] || [ ! -f "${ZESARUX}" ]; then
         echo "Warning: ZEsarUX not found (${ZESARUX_PATH:-tools/zesarux/, tools/ZEsarUX-*/ or the PATH})"
         echo "Please download ZEsarUX from https://github.com/chernandezba/zesarux/releases,"

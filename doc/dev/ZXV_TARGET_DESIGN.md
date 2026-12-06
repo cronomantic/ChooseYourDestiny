@@ -496,9 +496,7 @@ esos comandos en los demas targets con un error claro.
   fichero de proyecto); un comando para cambiarlo en marcha, si hiciera falta.
 - **Muestras** (`.wav`), **AYFX**, segundo AY y **doble pagina**: fase 6
   (§12).
-- **Proyecto con target `zxv`** (`cyd_project.ini`, `make_adventure`, la GUI):
-  el target y `--zxv-mode` desde el fichero de proyecto necesitan que
-  `make_adventure` sepa construir y lanzar un `.zxv`. Pendiente.
+- **Proyecto con target `zxv`**: hecho (§12).
 - **`BORDER` 8-15**: sigue en 0-7, como en el Spectrum.
 
 ### 11.5 Como quedo
@@ -560,5 +558,13 @@ esos comandos en los demas targets con un error claro.
   1 s a 440 Hz, el AYFX despues; con musica PT3, el audio es identico con y
   sin `AYFX` salvo mientras suena cada efecto. Sin modulo TurboSound ni
   `.zxm` de prueba: esos formatos solo se han compilado.
-- **Pendiente**: el proyecto con target `zxv` (`cyd_project.ini`,
-  `make_adventure`, GUI), con las claves de `-smp` y `-afb`.
+- **Proyecto con target `zxv`** (hecho, 6 dic 2026): `cyd_project.TARGETS`
+  incluye `zxv`; claves `samples` (`SAMPLES`), `ayfx` (`AYFX.afb`) y
+  `zxv_mode` (0 o 1), que `compiler_args` solo pasa con el target `zxv` (el
+  compilador las rechaza en los demas); `--new` con `zxv` crea tambien
+  `SAMPLES/`. `make_adventure.py` acepta `-smp`, `-afb` y `--zxv-mode`, que
+  pisan las del proyecto. Los scripts `make_adv` conocen `zxv` (`.zxv`) y, con
+  `RUN_EMULATOR=internal`, avisan de que ZEsarUX no lo ejecuta, como con MLD.
+  La GUI tiene el target (tercera fila), las dos rutas y la casilla del modo
+  1, activa solo con `zxv`; "Ejecutar" con el emulador interno avisa igual.
+  No hay emulador de ZX-V que lanzar: el suyo no es publico.

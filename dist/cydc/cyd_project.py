@@ -34,7 +34,7 @@ import re
 
 PROJECT_FILE = "cyd_project.ini"
 
-TARGETS = ("48k", "128k", "plus3", "esxdos", "mld", "mld128")
+TARGETS = ("48k", "128k", "plus3", "esxdos", "mld", "mld128", "zxv")
 
 # section -> [(key, default)]. A path default is relative to the project root.
 SCHEMA = {
@@ -54,6 +54,8 @@ SCHEMA = {
         ("include_paths", ""),  # folders separated by ";"
         ("lib_paths", ""),
         ("import_paths", ""),
+        ("samples", "SAMPLES"),     # zxv: NNN.wav for SAMPLE
+        ("ayfx", "AYFX.afb"),       # zxv: the AYFX bank for AYFX
     ],
     "options": [
         ("image_lines", "192"),
@@ -78,15 +80,16 @@ SCHEMA = {
         ("pause_after_load", ""),
         ("keep_temp", "no"),
         ("backup", "no"),
+        ("zxv_mode", "0"),          # zxv: screen mode, 0 (256x192) or 1 (512x384)
     ],
 }
 
 SECTION_OF = {key: section for section, keys in SCHEMA.items() for key, _ in keys}
 DEFAULTS = {key: default for keys in SCHEMA.values() for key, default in keys}
-PATH_KEYS = ("images", "tracks", "sfx", "load_scr", "tokens", "charset", "output")
+PATH_KEYS = ("images", "tracks", "sfx", "load_scr", "tokens", "charset", "output", "samples", "ayfx")
 LIST_KEYS = ("include_paths", "lib_paths", "import_paths")
 BOOL_KEYS = tuple(k for k, d in DEFAULTS.items() if d in ("yes", "no"))
-INT_KEYS = ("image_lines", "min_length", "max_length", "superset_limit", "max_errors")
+INT_KEYS = ("image_lines", "min_length", "max_length", "superset_limit", "max_errors", "zxv_mode")
 
 
 class ProjectError(Exception):
@@ -325,7 +328,7 @@ def new_project(folder, name=None, target="128k"):
     os.makedirs(folder, exist_ok=True)
     if os.path.exists(os.path.join(folder, main)):
         raise ProjectError("file_exists", os.path.join(folder, main))
-    for sub in ("IMAGES", "TRACKS"):
+    for sub in ("IMAGES", "TRACKS") + (("SAMPLES",) if target == "zxv" else ()):
         os.makedirs(os.path.join(folder, sub), exist_ok=True)
     with open(os.path.join(folder, main), "w", encoding="utf-8") as f:
         f.write(NEW_GAME.format(name=name))
@@ -391,6 +394,18 @@ def compiler_args(project, target=None, check=False, cyd_home=None):
         a += ["--token-format", project.get("token_format").strip()]
     if project.get("pause_after_load").strip():
         a += ["-pause", project.get("pause_after_load").strip()]
+    if (target or project.target) == "zxv":
+        # Only the zxv target has them (the compiler refuses them elsewhere).
+        samples, ayfx = project.path("samples"), project.path("ayfx")
+        if samples and os.path.isdir(samples):
+            a += ["-smp", samples]
+        if ayfx and os.path.isfile(ayfx):
+            a += ["-afb", ayfx]
+        mode = project.get_int("zxv_mode")
+        if mode not in (0, 1):
+            raise ProjectError("bad_number", f"zxv_mode = {mode}")
+        if mode:
+            a += ["--zxv-mode", str(mode)]
     if check:
         a.append("--check")
     return a

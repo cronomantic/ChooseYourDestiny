@@ -111,6 +111,26 @@ class TestCompilerArgs(TempDir):
         self.assertEqual(args[args.index("-il") + 1], "96")
 
 
+    def test_zxv_keys(self):
+        """samples, ayfx and zxv_mode only go to the compiler for zxv."""
+        (self.dir / "SAMPLES").mkdir()
+        (self.dir / "AYFX.afb").write_bytes(bytes(4))
+        self.write("cyd_project.ini", "[project]\ntarget = zxv\n[options]\nzxv_mode = 1\n")
+        project = cyd_project.load(str(self.dir))
+        args = cyd_project.compiler_args(project, "zxv")
+        self.assertEqual(args[args.index("-smp") + 1], str(self.dir / "SAMPLES"))
+        self.assertEqual(args[args.index("-afb") + 1], str(self.dir / "AYFX.afb"))
+        self.assertEqual(args[args.index("--zxv-mode") + 1], "1")
+        args = cyd_project.compiler_args(project, "128k")   # TARGET given instead
+        for flag in ("-smp", "-afb", "--zxv-mode"):
+            self.assertNotIn(flag, args)
+        project.values["zxv_mode"] = "0"
+        self.assertNotIn("--zxv-mode", cyd_project.compiler_args(project, "zxv"))
+        project.values["zxv_mode"] = "2"
+        with self.assertRaises(cyd_project.ProjectError):
+            cyd_project.compiler_args(project, "zxv")
+
+
 class TestMakeAdventure(TempDir):
     """make_adventure.py with projects: --new, --describe and what it refuses."""
 
@@ -134,6 +154,13 @@ class TestMakeAdventure(TempDir):
         code, out = self.run_it("--describe", "-n", "otro", "plus3", str(self.dir / "aventura"))
         self.assertIn("NAME=otro", out)
         self.assertIn("TARGET=plus3", out)
+
+    def test_new_zxv_project(self):
+        code, out = self.run_it("--new", str(self.dir / "zx"), "zxv")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.dir / "zx" / "SAMPLES").is_dir())
+        code, out = self.run_it("--describe", str(self.dir / "zx"))
+        self.assertIn("TARGET=zxv", out)
 
     def test_new_project_compiles(self):
         sjasmplus = REPO / "tools" / ("sjasmplus.exe" if os.name == "nt" else "sjasmplus")

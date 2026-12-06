@@ -2384,7 +2384,7 @@ All its settings are optional: without the file (or without a setting), the defa
 name = my_game
 ; the main script; by default <name>.cyd, or the only .cyd there is
 main = my_game.cyd
-; 48k, 128k, plus3, esxdos, mld or mld128
+; 48k, 128k, plus3, esxdos, mld, mld128 or zxv
 target = 128k
 
 [paths]
@@ -2401,6 +2401,9 @@ include_paths =
 lib_paths =
 ; more folders for IMPORT
 import_paths =
+; zxv: the samples for SAMPLE (NNN.wav) and the AYFX bank
+samples = SAMPLES
+ayfx = AYFX.afb
 
 [options]
 ; lines of the images (-il)
@@ -2445,6 +2448,8 @@ debug_errors = no
 keep_temp = no
 ; copy the main script to the project's BACKUP/ after each build
 backup = no
+; zxv: screen mode, 0 (256x192) or 1 (512x384) (--zxv-mode)
+zxv_mode = 0
 ```
 
 The `[options]` are the [compiler](#cydc-compiler)'s options of the same name. The GUI writes this file for you, keeping your comments; you can also edit it by hand.
@@ -2458,10 +2463,11 @@ make_adventure.py [options] [TARGET] [PROJECT]
 ```
 
 - `PROJECT` is the project's folder, or its main script (`.cyd`). The target and the project can be given in any order.
-- `TARGET` is one of `48k`, `128k`, `plus3`, `esxdos`, `mld`, `mld128` (the last two are EXPERIMENTAL). Without it, the project's is used.
+- `TARGET` is one of `48k`, `128k`, `plus3`, `esxdos`, `mld`, `mld128` (these two are EXPERIMENTAL) or `zxv` (see [ZX-V target](#zx-v-target)). Without it, the project's is used.
 
 Main options:
-- `--new FOLDER`: makes a new project in `FOLDER` (a short game, `IMAGES/`, `TRACKS/` and its `cyd_project.ini`) and exits. With `-n NAME`, its name; with a target, its target.
+- `--new FOLDER`: makes a new project in `FOLDER` (a short game, `IMAGES/`, `TRACKS/` and its `cyd_project.ini`; with the `zxv` target, also `SAMPLES/`) and exits. With `-n NAME`, its name; with a target, its target.
+- `-smp FOLDER`, `-afb FILE` and `--zxv-mode {0,1}`: the samples, the AYFX bank and the screen mode of the `zxv` target, instead of the project's.
 - `--describe`: prints the project's folder, main script, name, target, output folder and backup setting as `KEY=value` lines, and exits (the `make_adv` scripts use it).
 - `--check`: only checks the script for errors, without building it (SjASMPlus is not needed).
 - `--sjasmplus PATH`: the SjASMPlus to use; by default, the one that comes with CYD.
@@ -2535,13 +2541,13 @@ SET BACKUP_MAX_FILES=0
 - The variable `CYDC_EXTRA_PARAMS` is used to add extra parameters to [make_adventure.py](#make_adventurepy-cli-helper).
 - The variable `RUN_EMULATOR` indicates if we want the compiled program to be executed under an emulator with the following possible values:
 -- none: If we do not want it to do this.
--- internal: Executes the compiled file under ZEsarUX (see `ZESARUX_PATH`). The +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card.
+-- internal: Executes the compiled file under ZEsarUX (see `ZESARUX_PATH`). The +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges or ZX-V programs (`zxv`): the script says so and launches nothing.
 -- default: If the file extension is associated under Windows with another emulator, it will be executed with this one.
 - The variable `ZESARUX_PATH` is the path to `zesarux.exe` for `internal`. If left empty, it is looked for in `.\tools\zesarux\`, then in the `.\tools\ZEsarUX*\` folder with the highest version (for example `.\tools\ZEsarUX_windows-13.0\`) and last on the `PATH`.
 - The variable `BACKUP_CYD` with the value `yes` makes a backup copy of the main script inside the project's `BACKUP` folder after each build. Each copy adds the date on which it was created to the file name. Empty, the project's `backup` setting is used.
 - The variable `BACKUP_MAX_FILES` limits how many backups are kept per game (`0` means unlimited).
 
-The script will produce a DSK or TAP file (depending on the target) in the project's output folder, which you can run with your favorite emulator. To speed up the work even more, download [ZEsarUX](https://github.com/chernandezba/zesarux) and unpack it inside `.\tools\` (it ends up as `.\tools\ZEsarUX_windows-<version>\`): with `RUN_EMULATOR=internal` it will run automatically after compilation with the appropriate options.
+The script will produce a DSK, TAP, MLD or ZXV file (depending on the target) in the project's output folder, which you can run with your favorite emulator. To speed up the work even more, download [ZEsarUX](https://github.com/chernandezba/zesarux) and unpack it inside `.\tools\` (it ends up as `.\tools\ZEsarUX_windows-<version>\`): with `RUN_EMULATOR=internal` it will run automatically after compilation with the appropriate options.
 
 ### GUI compiler (make_adventure_gui)
 
@@ -2595,9 +2601,9 @@ export CYD_LANG=es
 
 | Category | Options |
 |----------|---------|
-| **Project** | Folder (New…, Open…, Recent), Main file, Game name, Target (48k/128k/plus3/mld/mld128/esxdos) |
-| **Paths** | The project's (relative to its folder): output folder, images, tracks, SFX file, loading screen, tokens file, character set, INCLUDE / INCLUDE LIB / IMPORT folders. This computer's: SjASMPlus executable |
-| **Compiler** | Image display lines, Text abbreviation limits, Superset limit, Verbose mode, Slice texts between banks, Trim interpreter code, Show bytecode, Keep the intermediate files, Strict colon compatibility, Pause-after-load, WyzTracker support, 720 KB disk |
+| **Project** | Folder (New…, Open…, Recent), Main file, Game name, Target (48k/128k/plus3/mld/mld128/esxdos/zxv) |
+| **Paths** | The project's (relative to its folder): output folder, images, tracks, SFX file, loading screen, tokens file, character set, INCLUDE / INCLUDE LIB / IMPORT folders, and ZX-V's: samples folder and AYFX bank. This computer's: SjASMPlus executable |
+| **Compiler** | Image display lines, Text abbreviation limits, Superset limit, Verbose mode, Slice texts between banks, Trim interpreter code, Show bytecode, Keep the intermediate files, Strict colon compatibility, Pause-after-load, WyzTracker support, 720 KB disk, 512x384 screen (ZX-V) |
 | **Post-Build** | Run emulator after compilation, Backup the main script |
 | **Appearance** | Font size, Log font family/size, Log text/background colors |
 
@@ -2649,7 +2655,7 @@ BACKUP_MAX_FILES=0
 - `PROJECT`, `TARGET`, `GAME`, `CYDC_EXTRA_PARAMS`, `BACKUP_CYD` and `BACKUP_MAX_FILES` work as in the [Windows version](#windows-version).
 - `RUN_EMULATOR` supports `none`, `internal` (ZEsarUX), or `custom`.
 - `CUSTOM_EMULATOR_CMD` is used when `RUN_EMULATOR=custom`.
-- `ZESARUX_PATH` defines the emulator executable path for `internal` mode. If left empty, it is looked for in `./tools/zesarux/`, then in the highest `./tools/ZEsarUX-<version>/` folder (where `tools/build_emu_tools.sh` leaves it) and last on the `PATH`. As on Windows, the +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card.
+- `ZESARUX_PATH` defines the emulator executable path for `internal` mode. If left empty, it is looked for in `./tools/zesarux/`, then in the highest `./tools/ZEsarUX-<version>/` folder (where `tools/build_emu_tools.sh` leaves it) and last on the `PATH`. As on Windows, the +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges or ZX-V programs (`zxv`): the script says so and launches nothing.
 
 ### Migrating a game from an older version
 

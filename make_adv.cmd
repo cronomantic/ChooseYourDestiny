@@ -4,8 +4,8 @@ REM ============================================================================
 REM  ChooseYourDestiny - Adventure Builder Script (Windows)
 REM ===============================================================================
 REM  This script compiles a project (a folder with a game, and its
-REM  cyd_project.ini) into a TAP, DSK, or MLD file for the ZX Spectrum 48k,
-REM  128k, +3, esxDOS (divMMC) or Dandanator MLD target.
+REM  cyd_project.ini) into a TAP, DSK, MLD or ZXV file for the ZX Spectrum 48k,
+REM  128k, +3, esxDOS (divMMC) or Dandanator MLD target, or for ZX-V.
 REM
 REM  Usage: make_adv.cmd [PROJECT] [TARGET]
 REM
@@ -25,8 +25,8 @@ REM main .cyd file). Relative to this script's folder, or absolute.
 SET PROJECT=
 
 REM Target platform, instead of the project's: 48k, 128k (for TAP), plus3 (for
-REM DSK), esxdos (TAP + DAT for the SD card), mld, or mld128 (for MLD). Empty:
-REM the project's.
+REM DSK), esxdos (TAP + DAT for the SD card), mld, or mld128 (for MLD), zxv (for
+REM ZX-V). Empty: the project's.
 SET TARGET=
 
 REM Name of the game, instead of the project's (empty: the project's). The
@@ -196,6 +196,7 @@ ECHO.
 ECHO Launching with ZEsarUX emulator...
 IF "%TARGET%"=="mld" GOTO NO_MLD
 IF "%TARGET%"=="mld128" GOTO NO_MLD
+IF "%TARGET%"=="zxv" GOTO NO_ZXV
 CALL :FIND_OUTPUT
 IF NOT DEFINED OUTPUT_FILE GOTO NO_OUTPUT
 CALL :FIND_ZESARUX
@@ -223,6 +224,11 @@ ECHO Warning: internal emulator launch is not configured for MLD cartridges.
 ECHO          Use RUN_EMULATOR=default or load the .MLD file manually.
 GOTO END
 
+:NO_ZXV
+ECHO Warning: ZEsarUX can't run ZX-V programs. Copy the .zxv file to the ZX-V's
+ECHO          card (or its emulator's folder) and LOAD it, or use RUN_EMULATOR=default.
+GOTO END
+
 :NO_OUTPUT
 ECHO Warning: compiled file not found for %GAME% (%TARGET%).
 GOTO END
@@ -236,7 +242,7 @@ GOTO END
 REM %1: a target name goes to TARGET, anything else to ARG_PROJECT.
 :TAKE_ARG
 IF "%~1"=="" GOTO :EOF
-FOR %%T IN (48k 128k plus3 esxdos mld mld128) DO IF /I "%~1"=="%%T" (
+FOR %%T IN (48k 128k plus3 esxdos mld mld128 zxv) DO IF /I "%~1"=="%%T" (
     SET "TARGET=%%T"
     GOTO :EOF
 )
@@ -250,6 +256,7 @@ SET OUTPUT_EXT=TAP
 IF "%TARGET%"=="plus3" SET OUTPUT_EXT=DSK
 IF "%TARGET%"=="mld" SET OUTPUT_EXT=MLD
 IF "%TARGET%"=="mld128" SET OUTPUT_EXT=MLD
+IF "%TARGET%"=="zxv" SET OUTPUT_EXT=ZXV
 SET "OUTPUT_FILE="
 SET "OUTPUT_NAME=%GAME%"
 IF EXIST "%CYD_OUTPUT%\%OUTPUT_NAME%.%OUTPUT_EXT%" SET "OUTPUT_FILE=%CYD_OUTPUT%\%OUTPUT_NAME%.%OUTPUT_EXT%"

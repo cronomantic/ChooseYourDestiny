@@ -683,3 +683,23 @@ msgstr "No se puede guardar {path}: {error}"
 
 msgid "Keep the intermediate files"
 msgstr "Conservar los ficheros intermedios"
+
+#: make_adventure_gui.py
+msgid "Samples path (ZX-V):"
+msgstr "Carpeta de muestras (ZX-V):"
+
+#: make_adventure_gui.py
+msgid "AYFX bank (ZX-V):"
+msgstr "Banco AYFX (ZX-V):"
+
+#: make_adventure_gui.py
+msgid "512x384 screen, 64x48 characters (ZX-V only)"
+msgstr "Pantalla de 512x384, 64x48 caracteres (solo ZX-V)"
+
+#: make_adventure_gui.py
+msgid "ZX-V's mode 1: twice the text per screen. Without it, the Spectrum's 256x192."
+msgstr "El modo 1 de ZX-V: el doble de texto por pantalla. Sin él, los 256x192 del Spectrum."
+
+#: make_adventure_gui.py
+msgid "ZEsarUX can't run ZX-V programs. Copy the .zxv file to the ZX-V's card (or its emulator's folder) and LOAD it, or use the default application."
+msgstr "ZEsarUX no ejecuta programas de ZX-V. Copia el fichero .zxv a la tarjeta de la ZX-V (o a la carpeta de su emulador) y cárgalo con LOAD, o usa la aplicación por defecto."

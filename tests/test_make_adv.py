@@ -203,6 +203,17 @@ class TestInternalEmulator(unittest.TestCase):
             self.assertTrue(same_path(folder, wd / "tools" / "ZEsarUX-13.0"))
             self.assertEqual(args, BASE_ARGS + ["--machine", "P341", str(game)])
 
+    def test_zxv_builds_but_zesarux_cant_run_it(self):
+        wd = new_folder(self)
+        make_project(wd, "zxv")
+        record = wd / "zesarux_run.txt"
+        fake_zesarux(wd / "tools" / "ZEsarUX-13.0", record)
+        code, output = run_script(wd)
+        self.assertEqual(code, 0, output)
+        self.assertTrue((output_folder(wd) / f"{GAME}.zxv").is_file(), output)
+        self.assertIn("ZEsarUX can't run ZX-V programs", output)
+        self.assertIsNone(launch_line(output), output)
+
     def test_esxdos_with_the_folder_as_its_sd(self):
         wd, output, exe, folder, args = self.run_target("esxdos")
         if WINDOWS:
