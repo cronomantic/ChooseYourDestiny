@@ -81,6 +81,13 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, filedialog, messagebox, scrolledtext, colorchooser
 
+# The embedded Python of the Windows package (its ._pth) does not put the
+# script's folder in sys.path, so modules next to this file (gui_icon) would
+# not be found.
+_HERE = os.path.abspath(os.path.dirname(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
 # Import i18n from dist/cydc or src/cydc/cydc depending on location
 try:
     from cydc.cyd_i18n import setup_i18n, get_available_languages, set_language, get_language, _
