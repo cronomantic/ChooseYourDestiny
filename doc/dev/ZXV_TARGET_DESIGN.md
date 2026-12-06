@@ -292,9 +292,7 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - **Arnes para el PC**: `make host` compila el mismo runtime con un SDK
   simulado (`src/zxv/host/`): `build/cyd_host.exe juego.zxv salida.ppm
   "w500 ENTER"`. Tiempo simulado, teclas por guion, pantalla en PPM.
-- **Pendiente tras la fase 2**: musica, efectos, `SAVE`/`LOAD` en la tarjeta
-  y rutinas nativas (consumen sus operandos y no hacen nada; `CALL` da el
-  error 6).
+- **Pendiente**: WyzTracker y rutinas nativas (`CALL` da el error 6).
 
 ### 10.1b Fase 2 (hecha, 6 dic 2026)
 
@@ -318,6 +316,31 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - **Pruebas**: `tests/test_zxv.py` (empaquetado, PNG, y de punta a punta con
   el runtime en el PC: aventura de 12 bloques, colores, `.csc` normal y con
   espejo, PNG).
+
+### 10.1c Fase 3 (en curso, 6 dic 2026)
+
+- **`SAVE`/`LOAD`/`RAMSAVE`/`RAMLOAD`** (`save.c`): port de
+  `savegame_esxdos.asm`, el mismo registro de 277 bytes, el mismo CRC16 y el
+  mismo nombre (`NNN.SAV` en la carpeta actual de la tarjeta). Una partida
+  del target esxdos y una de ZX-V son el mismo fichero (comprobado byte a
+  byte con ZEsarUX).
+- **Musica PT3** (`sound.c`): el modulo tal cual (banco `tN`), tocado por la
+  biblioteca de musica del SDK (solo PT3, 50 pasos por segundo) desde el
+  gancho de frame. El estado del motor (`VTR_STAT`: cargada, sonando, sin
+  bucle) se lleva igual: `TRACK` carga y deja parado, `PLAY 0/1` pausa y
+  sigue, `PLAY`/`LOOP` sin pista dan el error 5, y `LOOP` puede cambiar con
+  la musica sonando (la biblioteca se compila con `MUS_STATE_EXTERN`, su
+  modo documentado para la ROM, para poder tocar su estado). Sin `-trk`,
+  `TRACK`/`PLAY`/`LOOP` no hacen nada, como en el Spectrum.
+- **Efectos BeepFx** (`sound.c`): el fichero de BeepFx se ensambla tal cual
+  con sjasmplus (banco `sfx`) y el reproductor esta reescrito en C con los
+  tiempos de sus bucles en ciclos del Z80 (3,5 MHz): los cambios del beeper
+  van a la cola con hora. Bloquea hasta que acaba, como el original, y los
+  efectos seguidos suenan sin hueco. Diferencias: el ruido lee una tabla
+  pseudoaleatoria en vez de la ROM del Spectrum, y la musica sigue sonando
+  durante el efecto (en el Spectrum, con las interrupciones quitadas, se
+  para).
+- **Pendiente**: el reproductor de WyzTracker en C.
 
 ### 10.2 Verificado
 

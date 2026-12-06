@@ -20,6 +20,8 @@ Banks:
     arr     the initial pool of the DIM arrays (moved out of the bytecode, so
             their writes survive a chunk leaving the cache)
     data    the DATA blob
+    tN      music track N: the PT3 module as it is
+    sfx     the BeepFx effects: [sfxData, 16 bits][the file assembled at 0]
     sN      Spectrum picture N: the engine's .csc as it is (the runtime
             decompresses it with its own ZX0, like IMG_LOAD)
     iN, dN  native picture N (a PNG): its 40-byte header and its data, in the
@@ -98,10 +100,11 @@ def _text_bytes(s):
 
 
 META_F_LOADSCR = 0x01
+META_F_TRACKS = 0x02
 
 
 def make_meta(mode, num_chunks, tokens, chars, charw, data_len, arr_len, game_id, pause_start,
-              flags=0):
+              flags=0, track_max=0):
     tok = bytearray()
     for t in tokens:
         b = _text_bytes(t)
@@ -111,7 +114,7 @@ def make_meta(mode, num_chunks, tokens, chars, charw, data_len, arr_len, game_id
         tok += b
     gid = game_id.encode("ascii", "replace")[:16].ljust(16, b"\0")
     head = struct.pack(
-        "<4sHBBHHII16sHH24s",
+        "<4sHBBHHII16sHHI20s",
         META_MAGIC,
         META_VERSION,
         mode,
@@ -123,7 +126,8 @@ def make_meta(mode, num_chunks, tokens, chars, charw, data_len, arr_len, game_id
         gid,
         0xFFFF if pause_start is None else pause_start,
         len(tok),
-        b"\0" * 24,
+        track_max,
+        b"\0" * 20,
     )
     assert len(head) == META_HEAD
     charset = bytes(chars[: 256 * 8]).ljust(256 * 8, b"\0")
@@ -299,6 +303,36 @@ def loading_screen(scr, border=0):
     return bytes([0, border, 0, 0]) + bytes(out)
 
 
+def assemble_sfx(sfx_asm, sjasmplus_path, work_path):
+    """The BeepFx file (with its player, as the engine takes it) assembled at
+    0 with sjasmplus, for the "sfx" bank: [sfxData][the bytes]. The runtime
+    has the player rewritten in C and only reads the data."""
+    import re
+    from cydc_utils import run_assembler
+
+    sfx_asm = re.sub(r"org\s+\d{1,6}", "", sfx_asm, flags=re.IGNORECASE)
+    binp = os.path.join(work_path, "zxv_sfx.bin").replace("\\", "/")
+    sym = os.path.join(work_path, "zxv_sfx.sym")
+    asm = (
+        "    DEVICE NOSLOT64K\n    ORG 0\nBEEPFX:\n"
+        + sfx_asm
+        + f'\nCYD_SFX_END:\n    SAVEBIN "{binp}", 0, CYD_SFX_END\n'
+    )
+    run_assembler(sjasmplus_path, asm, os.path.join(work_path, "zxv_sfx.asm"),
+                  listing=False, capture_output=True, sym=sym)
+    addr = None
+    with open(sym, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.replace(":", " ").split()
+            if len(parts) >= 3 and parts[0].lower() == "sfxdata" and parts[1].upper() == "EQU":
+                addr = int(parts[2].replace("0x", "").replace("$", ""), 16)
+    if addr is None:
+        raise ZxvError("the sound effects file has no sfxData label (is it from BeepFx?)")
+    with open(binp, "rb") as f:
+        body = f.read()
+    return struct.pack("<H", addr) + body
+
+
 def array_pool(codegen, chunks):
     """The initial pool of the relocated arrays: each [len-1][data] record
     copied from its chunk to its place in the pool."""
@@ -310,10 +344,11 @@ def array_pool(codegen, chunks):
 
 def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_start,
               show_bytecode=False, mode=0, runtime=None, images=(), csc_images=(),
-              load_scr=None):
+              load_scr=None, tracks=(), sfx=None):
     """csc_images: (number, .csc bytes) of each Spectrum picture; images:
     (number, header, data) of each native one (image_from_png); load_scr: the
-    .scr of the loading screen, or None."""
+    .scr of the loading screen, or None; tracks: (number, PT3 bytes); sfx:
+    the "sfx" bank (assemble_sfx), or None."""
     """Generate the bytecode for ZX-V and write the .zxv. Returns a summary
     dict (chunks, sizes) for the messages."""
     # Chunks addressed from 0, as on MLD: a label is [chunk, address] and the
@@ -345,7 +380,8 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         arr_len=len(arr),
         game_id=name or "",
         pause_start=pause_start,
-        flags=META_F_LOADSCR if load_scr is not None else 0,
+        flags=(META_F_LOADSCR if load_scr is not None else 0) | (META_F_TRACKS if tracks else 0),
+        track_max=max((len(t) for _n, t in tracks), default=0),
     )
 
     items = [("cyd", meta)]
@@ -354,6 +390,10 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         items.append(("arr", arr))
     if data:
         items.append(("data", data))
+    for n, track in tracks:
+        items.append((f"t{n}", bytes(track)))
+    if sfx:
+        items.append(("sfx", sfx))
     for n, csc in csc_images:
         items.append((f"s{n}", bytes(csc)))
     for n, head, body in images:

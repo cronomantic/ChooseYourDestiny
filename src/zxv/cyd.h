@@ -22,6 +22,7 @@
 #define CYD_META_MAGIC      0x31445943u     /* "CYD1" */
 #define CYD_META_VERSION    1
 #define CYD_META_F_LOADSCR  0x01        /* the .zxv carries a loading screen */
+#define CYD_META_F_TRACKS   0x02        /* there is music (banks "tN") */
 
 typedef struct {
     uint32_t magic;
@@ -35,7 +36,8 @@ typedef struct {
     uint8_t  game_id[16];
     uint16_t pause_start;       /* 0xFFFF: none; else 50ths of a second */
     uint16_t tokens_len;        /* bytes of the token table */
-    uint8_t  reserved[24];
+    uint32_t track_max;         /* the biggest music module */
+    uint8_t  reserved[20];
     /* then: 256 * 8 charset, 256 widths, tokens_len bytes of tokens */
 } cyd_meta;
 
@@ -84,6 +86,7 @@ extern uint16_t g_down_counter;     /* DOWN_COUNTER */
 extern uint16_t g_frames;           /* FRAMES ($5C78) */
 extern uint8_t  g_cycle_option;     /* CYCLE_OPTION */
 void busy_wait_us(uint32_t us);
+void ticks_skip(void);              /* forget the ticks gone by (SFX: no IRQ) */
 
 /* screen.c */
 extern int SCR_W, SCR_H, SCR_COLS, SCR_ROWS;
@@ -171,6 +174,22 @@ void print_selected_option_bullet(int c);
 void animate_option_bullet(void);
 void select_window(int n);
 int  char_width(int c);
+
+/* save.c */
+extern uint8_t g_last_save_result;
+void ramsave(int b, int c);
+void ramload(int b, int c);
+void do_save(int slot, int b, int c);
+void do_load(int slot);
+
+/* sound.c */
+void snd_init(void);
+void snd_frame(void);
+void snd_track(int n);
+void snd_play(int a);
+void snd_loop(int a);
+void snd_stop(void);
+void snd_sfx(int n);
 
 /* zx0.c */
 int zx0_decompress(const uint8_t *in, uint32_t in_len, uint8_t *out, uint32_t out_max,

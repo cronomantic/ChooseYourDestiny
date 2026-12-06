@@ -69,6 +69,7 @@ static void frame_hook(void)
 {
     g_vbl_us = zxv_time_us();
     g_vbl_count++;
+    snd_frame();
 }
 
 /* The Spectrum's 50 Hz interrupt (ISR in cyd_tape.asm): the pause counter,
@@ -83,6 +84,11 @@ void ticks_update(void)
     g_down_counter = (uint16_t)(g_down_counter > n ? g_down_counter - n : 0);
     g_frames = (uint16_t)(g_frames + n);
     g_cycle_option = (uint8_t)((g_frames >> 2) & 7);
+}
+
+void ticks_skip(void)
+{
+    s_tick_us = zxv_time_us();
 }
 
 void halt(void)
@@ -277,6 +283,7 @@ void img_load(int n)
 
 void end_program(void)
 {
+    snd_stop();
     zxv_set_frame_hook(0);
     zxv_exit_to_basic(0);
     for (;;)
@@ -305,6 +312,7 @@ int main(void)
     s_tick_us = zxv_time_us();
 
     load_meta();
+    snd_init();
     scr_init(g_meta->mode);
     preload_chunks();
 

@@ -20,8 +20,12 @@ CFLAGS  := -march=$(MARCH) -mabi=ilp32 -O2 -g -Wall -Wextra -std=gnu11 \
 LDFLAGS := -nostdlib -nostartfiles -static -T $(ZXV_SDK)/zxv.ld -Wl,--gc-sections \
            -Wl,--no-warn-rwx-segments
 
-SOURCES := main.c vm.c text.c screen.c input.c zx0.c
+SOURCES := main.c vm.c text.c screen.c input.c zx0.c save.c sound.c
 SDK_SRC := $(ZXV_SDK)/crt0.S $(ZXV_SDK)/zxvlib.c $(ZXV_SDK)/zxvbank.c
+# The music library, PT3 only (ZXV_MUSIC_BIT(ZXV_MUSIC_PT3) = 2), with its
+# state in sound.c (MUS_STATE_EXTERN) so LOOP can change while it plays.
+MUSIC_SRC := $(addprefix $(ZXV_SDK)/music/,music.c core.c afx.c pt3.c pt3tab.c)
+MUSIC_DEFS := -DZXV_MUSIC_FORMATS=2 -DMUS_STATE_EXTERN -I$(ZXV_SDK)/music
 
 all: build/cyd_zxv.zxv
 
@@ -29,7 +33,7 @@ build:
 	mkdir -p build
 
 build/cyd_zxv.elf: $(SOURCES) cyd.h | build
-	$(CC) $(CFLAGS) $(LDFLAGS) $(SDK_SRC) $(SOURCES) -lgcc -o $@
+	$(CC) $(CFLAGS) $(MUSIC_DEFS) $(LDFLAGS) $(SDK_SRC) $(MUSIC_SRC) $(SOURCES) -lgcc -o $@
 
 build/cyd_zxv.zxv: build/cyd_zxv.elf
 	$(PYTHON) $(ZXV_SDK)/tools/elf2zxv.py $< $@ --name "CYD"
@@ -45,7 +49,7 @@ clean:
 # The runtime on the development machine (host/host.c), for fast tests.
 HOST_CC ?= gcc
 build/cyd_host.exe: $(SOURCES) cyd.h host/host.c host/zxv_api.h host/zxv_bank.h | build
-	$(HOST_CC) -O1 -g -Wall -Wextra -std=gnu11 -DCYD_HOST -Ihost -I$(ZXV_SDK)/include \
+	$(HOST_CC) -O1 -g -Wall -Wextra -std=gnu11 -DCYD_HOST -Ihost -I$(ZXV_SDK)/include -I$(ZXV_SDK)/music \
 	    $(SOURCES) host/host.c $(ZXV_SDK)/lib/inflate.c -o $@
 
 host: build/cyd_host.exe

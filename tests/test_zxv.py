@@ -218,6 +218,48 @@ class TestHostRuntime(unittest.TestCase):
                 self.assertEqual(screen[y][x], self.scr_pixel(scr, x, y))
                 self.assertEqual(screen[y][255 - x], screen[y][x])
 
+    def test_save_and_load(self):
+        """SAVE/LOAD as savegame_esxdos.asm: NNN.SAV of 277 bytes, results
+        0 (done) and 1 (no such file); RAMSAVE/RAMLOAD in memory."""
+        src = ("[[ SET 5 TO 42 : SAVE 3, 5, 1 : SET 6 TO SAVERESULT() : SET 5 TO 0\n"
+               "LOAD 3 : SET 7 TO SAVERESULT() : LOAD 9 : SET 8 TO SAVERESULT()\n"
+               "SET 20 TO 99 : RAMSAVE 20, 1 : SET 20 TO 1 : RAMLOAD 20, 1 : WAITKEY ]]")
+        with tempfile.TemporaryDirectory() as wd:
+            zxv = _build(src, wd)
+            out = os.path.join(wd, "s.ppm")
+            subprocess.run([str(HOST), zxv, out], capture_output=True, timeout=120, cwd=wd)
+            flags = Path(out + ".flags").read_bytes()
+            sav = (Path(wd) / "003.SAV").read_bytes()
+        self.assertEqual((flags[5], flags[6], flags[7], flags[8], flags[20]), (42, 0, 0, 1, 99))
+        self.assertEqual(len(sav), 277)
+        self.assertEqual(sav[:2], b"t" + bytes(1))                 # the game id
+        self.assertEqual((sav[16], sav[17], sav[18], sav[19 + 5]), (3, 1, 5, 42))
+
+    def test_beepfx_timing(self):
+        """The BeepFx tone of 100 x 100 passes of 88 T (plus 174 T per outer
+        pass) lasts what it lasts on the Spectrum at 3.5 MHz."""
+        player = (REPO / "examples" / "CYD_presents" / "SFX.asm").read_text(encoding="latin1")
+        player = player[: player.index("sfxData:")]
+        data = ("sfxData:\n\tdefw Fx0\nFx0:\n\tdefb 1\n\tdefw 100,100,2000,0\n\tdefb 128,0\n\tdefb 0\n")
+        sjasm = REPO / "tools" / ("sjasmplus.exe" if os.name == "nt" else "sjasmplus")
+        if not sjasm.is_file():
+            self.skipTest("sjasmplus not available")
+        with tempfile.TemporaryDirectory() as wd:
+            (Path(wd) / "fx.asm").write_text(player + data, encoding="latin1")
+            src = Path(wd) / "t.cyd"
+            src.write_text("[[ SFX 0 : WAITKEY ]]")
+            r = subprocess.run([sys.executable, str(CYDC), "zxv", str(src), str(sjasm), wd, "-n", "t",
+                                "-sfx", str(Path(wd) / "fx.asm")], capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
+            out = os.path.join(wd, "s.ppm")
+            subprocess.run([str(HOST), os.path.join(wd, "t.zxv"), out], capture_output=True, timeout=120)
+            events = [tuple(map(int, line.split())) for line in Path(out + ".beeper").read_text().split("\n") if line]
+        span = events[-1][0] - events[0][0]
+        expected = 100 * (36 + 100 * 88 + 138) / 3.5
+        self.assertLess(abs(span - expected), 300)
+        half = events[2][0] - events[1][0]          # ~412 us: 1214 Hz
+        self.assertLess(abs(half - 412), 30)
+
     def test_png_without_clash(self):
         with tempfile.TemporaryDirectory() as wd:
             img = Path(wd) / "IMAGES"

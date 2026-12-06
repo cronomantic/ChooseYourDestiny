@@ -57,8 +57,6 @@ static int s_sp = VM_STACK_SIZE;
 
 static uint16_t s_data_ptr;         /* DATA_PTR */
 static uint16_t s_rnd_seed;         /* RND_SEED */
-static uint8_t s_last_save_result = 0xFF;
-static uint8_t s_save_flags[256];   /* SAVE_FLAGS, for RAMSAVE/RAMLOAD */
 static uint8_t s_timeout_option[4]; /* TIMEOUT_OPTION: type + label */
 static uint32_t s_choose_ch_self;   /* the return address of a GOSUB option */
 static uint8_t s_choose_ch_label[3];/* CHOOSE_CH_GOSUB_ADDRESS */
@@ -190,43 +188,6 @@ static uint8_t random_byte(uint8_t limit)
     if (limit == 0xFF)
         return v;
     return (uint8_t)(v % (limit + 1));
-}
-
-/* --------------------------------------------------------- RAMSAVE -- */
-
-/* CHK_RAMLOAD_PARAMETERS + COPY_FLAGS: from variable b, c of them (0: up to
- * the end; 0, 0: all). */
-static void ram_range(int b, int c, int *from, int *n)
-{
-    if (b == 0 && c == 0) {
-        *from = 0;
-        *n = 256;
-        return;
-    }
-    if (c == 0 || b + c > 255)
-        c = (256 - b) & 0xFF;
-    *from = b;
-    *n = c ? c : 256;
-    if (*from + *n > 256)
-        *n = 256 - *from;
-}
-
-static void ramsave(int b, int c)
-{
-    int from, n;
-    ram_range(b, c, &from, &n);
-    for (int i = 0; i < 256; i++)
-        s_save_flags[i] = 0;
-    for (int i = 0; i < n; i++)
-        s_save_flags[from + i] = FLAGS[from + i];
-}
-
-static void ramload(int b, int c)
-{
-    int from, n;
-    ram_range(b, c, &from, &n);
-    for (int i = 0; i < n; i++)
-        FLAGS[from + i] = s_save_flags[from + i];
 }
 
 /* ------------------------------------------------------------- menus -- */
@@ -771,14 +732,11 @@ void vm_run(void)
         case OP_RAMSAVE: b = fetch(); c = fetch(); ramsave(b, c); break;
         case OP_RAMLOAD: b = fetch(); c = fetch(); ramload(b, c); break;
         case OP_POP_SLOT_SAVE:
-            pop(); fetch(); fetch();
-            s_last_save_result = 1;     /* TODO phase 3: files on the card */
+            a = pop(); b = fetch(); c = fetch();
+            do_save(a, b, c);
             break;
-        case OP_POP_SLOT_LOAD:
-            pop();
-            s_last_save_result = 1;
-            break;
-        case OP_PUSH_SAVE_RESULT: push(s_last_save_result); break;
+        case OP_POP_SLOT_LOAD: do_load(pop()); break;
+        case OP_PUSH_SAVE_RESULT: push(g_last_save_result); break;
         case OP_PUSH_IS_DISK: push(1); break;
 
         /* pictures */
@@ -807,14 +765,19 @@ void vm_run(void)
             break;
         }
 
-        /* music, effects: phase 3 */
-        case OP_SFX_D: case OP_SFX_I: case OP_TRACK_D: case OP_TRACK_I:
-        case OP_PLAY_D: case OP_PLAY_I: case OP_LOOP_D: case OP_LOOP_I:
-            fetch();
-            break;
-        case OP_POP_SFX: case OP_POP_TRACK: case OP_POP_PLAY: case OP_POP_LOOP:
-            pop();
-            break;
+        /* music, effects */
+        case OP_TRACK_D: snd_track(fetch()); break;
+        case OP_TRACK_I: snd_track(FLAGS[fetch()]); break;
+        case OP_POP_TRACK: snd_track(pop()); break;
+        case OP_PLAY_D: snd_play(fetch()); break;
+        case OP_PLAY_I: snd_play(FLAGS[fetch()]); break;
+        case OP_POP_PLAY: snd_play(pop()); break;
+        case OP_LOOP_D: snd_loop(fetch()); break;
+        case OP_LOOP_I: snd_loop(FLAGS[fetch()]); break;
+        case OP_POP_LOOP: snd_loop(pop()); break;
+        case OP_SFX_D: snd_sfx(fetch()); break;
+        case OP_SFX_I: snd_sfx(FLAGS[fetch()]); break;
+        case OP_POP_SFX: snd_sfx(pop()); break;
 
         case OP_EXTERN:
             s_pc += 4;

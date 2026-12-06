@@ -41,6 +41,18 @@ extern volatile uint16_t host_palette[4][16];
 #define ZXV_E_FORMAT            (-14)
 #define ZXV_E_RANGE             (-15)
 
+#define ZXV_O_READ              0x01u
+#define ZXV_O_WRITE             0x02u
+#define ZXV_O_CREATE            0x04u
+#define ZXV_O_TRUNC             0x08u
+
+int zxv_file_open(const char *name, uint32_t flags);
+int zxv_file_read(int f, void *buf, uint32_t n);
+int zxv_file_write(int f, const void *buf, uint32_t n);
+int zxv_file_close(int f);
+
+void zxv_beeper_event_at(uint32_t t_us, int level);
+
 uint32_t zxv_time_us(void);
 void zxv_set_frame_hook(void (*fn)(void));
 void zxv_wait_vblank(void);

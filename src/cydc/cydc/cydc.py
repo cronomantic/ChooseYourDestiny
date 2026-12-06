@@ -2084,14 +2084,18 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
     except (ZxvError, ValueError, OSError) as e:
         sys.exit(_("ERROR: {e}").format(e=e))
 
-    pending = []
-    if any(b[0] in ("TRK", "WYZ") for b in blocks):
-        pending.append(_("music"))
+    from cydc_zxv import assemble_sfx
+
+    # Music: the PT3 modules as they are. WyzTracker, not yet.
+    tracks = [(b[1], b[3]) for b in blocks if b[0] == "TRK"]
+    if any(b[0] == "WYZ" for b in blocks):
+        emit_warning("COMPILER", _("zxv target: WyzTracker music is not supported yet and is left out."))
+    sfx_bank = None
     if sfx is not None:
-        pending.append(_("sound effects"))
-    if pending:
-        emit_warning("COMPILER", _("zxv target: {what} are not supported yet and are left out.").format(
-            what=", ".join(pending)))
+        try:
+            sfx_bank = assemble_sfx(sfx, args.sjasmplus_path, work_path)
+        except (ZxvError, OSError) as e:
+            sys.exit(_("ERROR: {e}").format(e=e))
 
     if verbose > 0:
         print(_("Packing the adventure for ZX-V..."))
@@ -2112,6 +2116,8 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
             images=images,
             csc_images=csc_images,
             load_scr=loading_scr,
+            tracks=tracks,
+            sfx=sfx_bank,
         )
     except ZxvError as e:
         sys.exit(_("ERROR: {e}").format(e=e))

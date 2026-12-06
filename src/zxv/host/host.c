@@ -49,6 +49,7 @@ static uint8_t ch5(int v) { return (uint8_t)(v <= 27 ? (v * 215 + 13) / 27 : 215
 static uint8_t ch6(int v) { return (uint8_t)(v <= 54 ? (v * 215 + 27) / 54 : 215 + ((v - 54) * 40 + 4) / 9); }
 
 extern uint8_t FLAGS[256];
+static FILE *s_beeper;
 
 static void write_flags(void)
 {
@@ -64,6 +65,8 @@ static void write_flags(void)
 static void write_screen(void)
 {
     write_flags();
+    if (s_beeper)
+        fclose(s_beeper), s_beeper = NULL;
     int w = s_mode ? 512 : 256, h = s_mode ? 384 : 192;
     FILE *f = fopen(s_out, "wb");
     if (!f) {
@@ -197,6 +200,55 @@ void zxv_exit_to_basic(int code)
     fprintf(stderr, "host: END (%d)\n", code);
     write_screen();
     exit(0);
+}
+
+/* ------------------------------------------------------------- sound -- */
+
+/* No sound on the PC: the music calls do nothing, and the beeper's changes
+ * go to OUT.ppm.beeper, one "time level" per line, to check the effects. */
+#include "zxv_music.h"
+
+void zxv_beeper_event_at(uint32_t t_us, int level)
+{
+    if (!s_beeper) {
+        char name[1024];
+        snprintf(name, sizeof name, "%s.beeper", s_out);
+        s_beeper = fopen(name, "w");
+    }
+    if (s_beeper)
+        fprintf(s_beeper, "%u %d\n", t_us, level != 0);
+}
+
+int zxv_music_play(const void *data, uint32_t size, int flags) { (void)data; (void)size; (void)flags; return 1; }
+void zxv_music_stop(void) {}
+void zxv_music_pause(int on) { (void)on; }
+void zxv_music_update(void) {}
+void zxv_music_update_until(uint32_t t_us) { (void)t_us; }
+
+/* ------------------------------------------------------------- files -- */
+
+/* The card is the current folder. */
+static FILE *s_files[8];
+
+int zxv_file_open(const char *name, uint32_t flags)
+{
+    for (int i = 0; i < 8; i++)
+        if (!s_files[i]) {
+            const char *mode = (flags & ZXV_O_WRITE) ? "wb" : "rb";
+            s_files[i] = fopen(name, mode);
+            return s_files[i] ? i : -1;
+        }
+    return -8;
+}
+
+int zxv_file_read(int f, void *buf, uint32_t n) { return (int)fread(buf, 1, n, s_files[f]); }
+int zxv_file_write(int f, const void *buf, uint32_t n) { return (int)fwrite(buf, 1, n, s_files[f]); }
+
+int zxv_file_close(int f)
+{
+    int r = fclose(s_files[f]);
+    s_files[f] = NULL;
+    return r ? -11 : 0;
 }
 
 /* ------------------------------------------------------------- banks -- */
