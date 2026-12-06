@@ -1121,8 +1121,8 @@ Por último, hay una serie de comandos especiales llamados **funciones**. Estos 
 - **KEMPSTON()**: Devuelve los botones pulsados en un joystick Kempston conectado al Spectrum.
 - **MIN(varexpression,varexpression)**: Acota el valor del primer parámetro al mínimo indicado por el segundo. Es decir, si el parámetro 1 es menor que el parámetro 2, se devuelve el parámetro 2, en otro caso se devuelve el 1.
 - **MAX(varexpression,varexpression)**: Acota el valor del primer parámetro al máximo indicado por el segundo. Es decir, si el parámetro 1 es mayor que el parámetro 2, se devuelve el parámetro 2, en otro caso se devuelve el 1.
-- **YPOS()**: Devuelve la fila actual en la que se encuentra el cursor en coordenadas 8x8.
-- **XPOS()**: Devuelve la columna actual en la que se encuentra el cursor en coordenadas 8x8 (Debido a la naturaleza de la fuente de ancho variable, el valor devuelto será la columna 8x8 donde esté actualmente el cursor).
+- **YPOS()**: Devuelve la fila actual en la que se encuentra el cursor en coordenadas 8x8 de la pantalla.
+- **XPOS()**: Devuelve la columna actual en la que se encuentra el cursor en coordenadas 8x8 de la pantalla (Debido a la naturaleza de la fuente de ancho variable, el valor devuelto será la columna 8x8 donde esté actualmente el cursor).
 - **LASTPOS(ID)**: Devuelve el índice de la última posición del array dado.
 
 Así que, por ejemplo, `SET variable_no TO RANDOM(6)` asigna a la variable _variable_no_ un número aleatorio del 0 al 6. Y de la misma manera, podemos operar con ellos: `SET variable_no TO RANDOM(6) + @var + 1`
@@ -1860,6 +1860,8 @@ Los parámetros, por orden, son:
 
 La unidad de medida empleada en todos los parámetros es el carácter 8x8 y todos ellos aceptan variables.
 
+El rectángulo de origen tiene que estar dentro de la imagen cargada: la parte que se salga no se recorta, y se dibuja lo que haya en memoria a continuación del buffer.
+
 ### WAIT expression
 
 Realiza una pausa. El parámetro es el número de "fotogramas" (50 por segundo) a esperar, y es un número de 16 bits.
@@ -2006,9 +2008,13 @@ _Función_ que acota el valor del primer parámetro al máximo indicado por el s
 
 _Función_ que devuelve la fila actual en la que se encuentra el cursor en coordenadas 8x8.
 
+La fila se cuenta desde el borde superior de la pantalla, no desde el área de texto: a diferencia de `AT`, no depende de `MARGINS`. Con un área de texto que no empiece en la fila 0, `AT XPOS(), YPOS()` no deja el cursor donde estaba.
+
 ### XPOS()
 
 _Función_ que devuelve la columna actual en la que se encuentra el cursor en coordenadas 8x8 (Debido a la naturaleza de la fuente de ancho variable, el valor devuelto será la columna 8x8 donde esté actualmente el cursor).
+
+Como `YPOS()`, la columna se cuenta desde el borde izquierdo de la pantalla, no desde el área de texto.
 
 ### WINDOW expression
 
@@ -2021,7 +2027,7 @@ Cambia el juego de caracteres empleado al imprimir textos. Con el parámetro a c
 
 ### RANDOMIZE expression
 
-Inicializa el generador de números aleatorios con el valor del parámetro como semilla. La generación de números aleatorios no es realmente "aleatoria" y esto puede ocasionar que el generador devuelva siempre los mismos resultados si se usa en un emulador, por lo que se necesita alguna fuente de aleatoriedad o entropía. Si usamos este comando con el valor cero como parámetro, se inicializa el generador usando el número de "frames" o "fotogramas" transcurridos, con lo que si se ejecuta en respuesta a algún evento arbitrario, como la pulsación de una tecla, garantizamos la aleatoriedad. Si usamos un valor distinto de cero, **RANDOM()** siempre dará la misma secuencia de resultados, pero puede servir como generador procedural.
+Inicializa el generador de números aleatorios con el valor del parámetro como semilla. La generación de números aleatorios no es realmente "aleatoria" y esto puede ocasionar que el generador devuelva siempre los mismos resultados si se usa en un emulador, por lo que se necesita alguna fuente de aleatoriedad o entropía. Si usamos este comando con el valor cero como parámetro, se inicializa el generador usando el número de "frames" o "fotogramas" transcurridos, con lo que si se ejecuta en respuesta a algún evento arbitrario, como la pulsación de una tecla, garantizamos la aleatoriedad. Con un valor distinto de cero, ese valor es la semilla, pero **RANDOM()** no da siempre la misma secuencia: cada número mezcla también un registro del procesador que cambia con el tiempo que pasa entre una llamada y otra (por ejemplo, lo que tarda el jugador en pulsar una tecla), así que no sirve como generador procedural.
 
 ### RANDOMIZE
 
@@ -2037,7 +2043,7 @@ Si el parámetro es distinto de cero y la música está desactivada, reproduce l
 
 ### LOOP varexpression
 
-Establece si al acabar la pista musical cargada en ese momento, se repite de nuevo o no. Un valor 0 significa falso y distinto de cero, verdadero.
+Establece si al acabar la pista musical cargada en ese momento, se repite de nuevo o no. Un valor 0 significa falso y distinto de cero, verdadero. Por defecto se repite, y el ajuste se mantiene aunque se cargue otra pista con `TRACK`.
 Este comando no funciona con WyzTracker.
 
 ### RAMSAVE varID, expression
@@ -2096,7 +2102,7 @@ El resultado de la carga se puede consultar con la función `SAVERESULT()`.
 _Función_ que devuelve el resultado de la última operación de `SAVE` o `LOAD`. Los valores posibles son los siguientes:
 
 0. Resultado correcto.
-1. Error al cargar/guardar en cinta/disco. En caso de cinta, operación interrumpida con **BREAK**.
+1. Error al cargar/guardar en cinta/disco. En caso de cinta, operación interrumpida con **BREAK**. En el cartucho Dandanator, también si el `.MLD` no se ha metido en una ROM con un generador como `mld2rom`, que es quien le da al juego los sectores donde guardar.
 2. La partida grabada no corresponde al juego actual (se compara el nombre del juego).
 3. El slot seleccionado de la partida grabada no corresponde al que se ha solicitado.
 4. Error de chequeo del fichero de partida grabada.
@@ -2181,7 +2187,7 @@ El motor `CYD` permite reproducir módulos de música creados con Vortex Tracker
 
 Una vez cargado un módulo, se podrá reproducir con el comando `PLAY`. Como se indica en la referencia de comandos, si el parámetro es distinto de cero, se reproducirá el módulo; y si es igual a cero, se detendrá la reproducción.
 
-Cuando se llegue al final del módulo, la reproducción se detendrá automáticamente, pero podemos cambiar este comportamiento con el comando `LOOP`. De nuevo, según se indica en la referencia, si el parámetro es igual a cero, al llegar al final se detendrá la reproducción, como se ha indicado antes. Pero si el parámetro es distinto de cero, el módulo volverá a reproducirse desde el principio.
+Cuando se llegue al final del módulo, por defecto volverá a reproducirse desde su punto de bucle (la posición de bucle que se marca en Vortex Tracker; si no se ha cambiado, es el principio del módulo). Podemos cambiar este comportamiento con el comando `LOOP`. De nuevo, según se indica en la referencia, si el parámetro es igual a cero, al llegar al final se detendrá la reproducción; y si es distinto de cero, se volverá a repetir. El ajuste se mantiene aunque se cargue otra pista con `TRACK`, así que, si no quieres que se repita ninguna, basta con poner `LOOP 0` una vez, después del primer `TRACK` (sin módulo cargado, `LOOP` da el error de sistema 5).
 
 ---
 

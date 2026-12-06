@@ -1123,8 +1123,8 @@ Finally, there are a number of special commands called **functions**. These comm
 - **KEMPSTON()**: Returns the buttons pressed on a Kempston joystick connected to the Spectrum.
 - **MIN(varexpression,varexpression)**: Limits the value of the first parameter to the minimum indicated by the second. That is, if parameter 1 is less than parameter 2, parameter 2 is returned; otherwise, parameter 1 is returned.
 - **MAX(varexpression,varexpression)**: Limits the value of the first parameter to the maximum indicated by the second. That is, if parameter 1 is greater than parameter 2, parameter 2 is returned; otherwise, parameter 1 is returned.
-- **YPOS()**: Returns the current row the cursor is on in 8x8 coordinates.
-- **XPOS()**: Returns the current column the cursor is on in 8x8 coordinates (due to the nature of the variable-width font, the returned value will be the 8x8 column where the cursor is currently located).
+- **YPOS()**: Returns the current row the cursor is on in 8x8 screen coordinates.
+- **XPOS()**: Returns the current column the cursor is on in 8x8 screen coordinates (due to the nature of the variable-width font, the returned value will be the 8x8 column where the cursor is currently located).
 - **LASTPOS(ID)**: Returns the index of the last position in the given array.
 
 So, for example, `SET variable_no TO RANDOM(6)` assigns to the variable _variable_no_ a random number from 0 to 6. And in the same way, we can operate with them: `SET variable_no TO RANDOM(6) + @var + 1`
@@ -1862,6 +1862,8 @@ The parameters, in order, are:
 
 The unit of measurement used in all parameters is the 8x8 character and all of them accept variables.
 
+The source rectangle has to be inside the loaded picture: the part outside isn't clipped, and whatever is in memory after the buffer is drawn.
+
 ### WAIT expression
 
 Pauses. The parameter is the number of "frames" (50 per second) to wait, and is a 16-bit number.
@@ -2008,9 +2010,13 @@ _Function_ that limits the value of the first parameter to the maximum indicated
 
 _Function_ that returns the current row in which the cursor is located in 8x8 coordinates.
 
+The row is counted from the top of the screen, not from the text area: unlike `AT`, it doesn't depend on `MARGINS`. With a text area that doesn't start on row 0, `AT XPOS(), YPOS()` doesn't leave the cursor where it was.
+
 ### XPOS()
 
 _Function_ that returns the current column where the cursor is located in 8x8 coordinates (due to the nature of the variable-width font, the value returned will be the 8x8 column where the cursor is currently located).
+
+Like `YPOS()`, the column is counted from the left of the screen, not from the text area.
 
 ### WINDOW expression
 
@@ -2023,7 +2029,7 @@ Switches the character set used when printing text. With the parameter set to ze
 
 ### RANDOMIZE expression
 
-Initializes the random number generator with the parameter value as the seed. Random number generation is not truly "random," and this can cause the generator to always return the same results if used in an emulator. Therefore, some source of randomness or entropy is needed. If we use this command with a value of zero as the parameter, the generator is initialized using the elapsed number of frames. This ensures randomness if it is executed in response to an arbitrary event, such as a key press. If we use a non-zero value, **RANDOM()** will always produce the same sequence of results, but it can be used as a procedural generator.
+Initializes the random number generator with the parameter value as the seed. Random number generation is not truly "random," and this can cause the generator to always return the same results if used in an emulator. Therefore, some source of randomness or entropy is needed. If we use this command with a value of zero as the parameter, the generator is initialized using the elapsed number of frames. This ensures randomness if it is executed in response to an arbitrary event, such as a key press. With a non-zero value, that value is the seed, but **RANDOM()** doesn't always give the same sequence: each number also mixes in a processor register that changes with the time between one call and the next (for example, how long the player takes to press a key), so it can't be used as a procedural generator.
 
 ### RANDOMIZE
 
@@ -2039,7 +2045,7 @@ If the parameter is non-zero and music is off, it plays the loaded music track. 
 
 ### LOOP varexpression
 
-Sets whether or not to repeat the music track after the end of the currently loaded music track. A value of 0 means false and non-zero means true.
+Sets whether or not to repeat the music track after the end of the currently loaded music track. A value of 0 means false and non-zero means true. By default it repeats, and the setting stays when another track is loaded with `TRACK`.
 This command does not work with WyzTracker.
 
 ### RAMSAVE varID, expression
@@ -2098,7 +2104,7 @@ The result of the load can be checked with the `SAVERESULT()` function.
 _Function_ that returns the result of the last `SAVE` or `LOAD` operation. The possible values are the following:
 
 0. Success.
-1. Error when loading/saving on tape/disk. In the case of a tape, operation interrupted with **BREAK**.
+1. Error when loading/saving on tape/disk. In the case of a tape, operation interrupted with **BREAK**. On the Dandanator cartridge, also if the `.MLD` hasn't been put in a ROM with a generator like `mld2rom`, which is what gives the game the sectors to save to.
 2. The saved game does not correspond to the current game (the game's name is compared).
 3. The selected slot of the saved game does not correspond to the one requested.
 4. Error checking the saved game file.
@@ -2181,7 +2187,7 @@ The `CYD` engine allows you to play music modules created with Vortex Tracker in
 
 Once a module is loaded, it can be played with the `PLAY` command. As indicated in the command reference, if the parameter is non-zero, the module will be played; if it is equal to zero, playback will stop.
 
-When the end of the module is reached, playback will automatically stop, but we can change this behavior with the `LOOP` command. Again, as indicated in the reference, if the parameter is equal to zero, playback will stop when the end is reached, as indicated above. However, if the parameter is non-zero, the module will restart from the beginning.
+When the end of the module is reached, by default it plays again from its loop point (the loop position set in Vortex Tracker; if it was not changed, it is the start of the module). We can change this behavior with the `LOOP` command. Again, as indicated in the reference, if the parameter is equal to zero, playback will stop when the end is reached; if it is non-zero, the module will repeat. The setting stays when another track is loaded with `TRACK`, so if no track should repeat, `LOOP 0` once is enough, after the first `TRACK` (with no module loaded, `LOOP` gives system error 5).
 
 ---
 
