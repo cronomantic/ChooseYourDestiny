@@ -1,0 +1,325 @@
+# Diseño: target ZX-V
+
+> Documento de trabajo (6 dic 2026). Target de CYD para ZX-V (especificacion
+> 1.0 congelada, `E:\proyectos\zxv-spec-1.0`). Requisito previo:
+> [ARCHITECTURE.md](ARCHITECTURE.md), [VM.md](VM.md) y
+> [MULTITARGET_DESIGN.md](MULTITARGET_DESIGN.md). **Fase 1 hecha** en la rama
+> local `zxv` (§10); ZX-V aun no es publico: la rama no se sube.
+
+---
+
+## 1. Lo que cambia todo: no hay Z80
+
+ZX-V es una maquina RISC-V de 32 bits a 144 MHz (Hazard3 del RP2350), con
+240 KB de RAM de usuario, pantalla de 4 bpp lineal (256 x 192 o 512 x 384, sin
+atributos ni tercios), dos AY, doce canales de muestras, beeper, tarjeta SD y
+60 Hz logicos. Su BASIC carga `.tap`, pero **no ejecuta codigo Z80**
+(spec §11, `machine.md`): un `.tap` de CYD no arranca en ZX-V.
+
+Consecuencia: todo el lado `.asm` de CYD (interprete, `text_manager`,
+`screen_manager*`, reproductores, cargadores) **no sirve**. El target ZX-V no
+encaja en el mecanismo de ARCHITECTURE §4 (modulos `.asm` + `DEFINE` +
+sjasmplus): necesita **otro runtime**.
+
+Lo que si se reaprovecha entero es la mitad Python: preprocesado, lexer, parser,
+codegen y bytecode, compresion de texto, fuentes y el pipeline de recursos
+(con conversores nuevos).
+
+## 2. Opciones para el runtime
+
+| Opcion | Idea | Veredicto |
+|---|---|---|
+| **A. VM de CYD en C** | Reescribir el interprete de bytecode en C con el SDK de ZX-V; programa nativo `.zxv` | **Recomendada** |
+| B. Emular un Z80 | Un `.zxv` que emule un Spectrum y ejecute el `.tap` de siempre | Descartada: es escribir un emulador de Spectrum, no aprovecha nada de la maquina |
+| C. Traducir a otro lenguaje | Generar BASIC compilado o C por aventura | Descartada (ZX Basic descartado por Sergio); generar C obligaria al autor a tener la toolchain RISC-V |
+
+### 2.1 La opcion A en detalle
+
+- **El runtime se compila una vez, por nosotros**, con la toolchain RISC-V del
+  SDK, y se distribuye ya hecho (`dist/cydc/zxv/cyd_runtime.zxv` o su imagen).
+  El autor de aventuras **no necesita GCC ni sjasmplus** para este target.
+- **El compilador empaqueta en Python puro**: toma la imagen del runtime y le
+  añade la aventura como **bancos** (`ZXVBANK1`, spec §9.2 y referencia del
+  SDK): bytecode, texto comprimido, imagenes, musica, efectos. Escribe la
+  cabecera de 72 bytes (`ZXV1`), el CRC-32 de la imagen (zlib) y, si la hay,
+  la pantalla de carga. Es lo mismo que hace `sdk/tools/elf2zxv.py --bank`
+  (MIT): se puede replicar o vendorizar sin dependencias nuevas.
+- El runtime lee los bancos con `zxv_bank_load` (o mapea el fichero con la API
+  de ficheros): un juego sigue siendo **un solo fichero**, que funciona desde
+  `SD:`, `ROM:`, `EXT:` y la web (`mkweb.py`).
+- Encaja con la norma de minimizar tooling externo: cero binarios nuevos para el usuario.
+
+## 3. ¿Target del mismo CYD o version aparte?
+
+**Target del mismo CYD** (`model = zxv`), no un fork:
+
+- El lenguaje, el compilador y los formatos de recursos son los mismos; un fork
+  duplicaria el front-end y divergiria en cada cambio de lenguaje (las tres
+  superficies: resaltador, manual, tutorial).
+- Lo que cambia es **el backend**: en vez de `get_asm_*` + `do_asm_*` hay un
+  `build_zxv()` que empaqueta. En `cydc.py` es una rama mas de `model`, sin
+  sjasmplus, sin `spectrum_banks`, sin medir el interprete.
+- Las capacidades avanzadas entran por el **front-end consciente del target**
+  ya diseñado en MULTITARGET §9 (gramatica superconjunto + filtrado por target
+  + opcodes libres por target). ZX-V seria el primer target que lo usa de
+  verdad.
+
+> **Tension con una decision previa.** MULTITARGET §4 fija el CPC como listón
+> del HAL `.asm` y deja el Next para despues por facil. ZX-V no valida ese HAL
+> (su runtime es C, no `.asm`); si valida el front-end consciente del target
+> (§9), que el CPC tambien necesita. No compite con el CPC: comparte esa pieza.
+
+## 4. Mapa de esfuerzo
+
+| Pieza | Trabajo | Comentario |
+|---|---|---|
+| Lexer/parser/codegen | Reutilizado | + filtrado por target (MULTITARGET §9) para lo nuevo |
+| Interprete (VM) | **Nuevo en C** | Port de `interpreter.asm` (~3.500 lineas Z80) siguiendo VM.md: semantica de saturacion, `FLAGS[0..255]`, pila, `POP_SET_DI`... En C sale mucho mas corto. El limite de 128 opcodes no existe (la tabla de salto alineada a pagina es cosa del Z80): los opcodes nuevos de ZX-V pueden usar `0x80-0xFF` |
+| Texto proporcional | Nuevo en C, sencillo | Blitter 1 bpp -> 4 bpp; sin tercios ni rotaciones |
+| Imagenes | Conversor Python nuevo + descompresor | `.scr` -> pantalla 4 bpp exacta (mismo aspecto); compresion ZX0 portada a C o `zxv_inflate` |
+| Musica PT3 | **Gratis** | `zxv_music` del SDK reproduce PT3 a 50 pasos/s, como el Spectrum |
+| Musica WyzTracker | **Nuevo en C** | El SDK no lo trae: port de `wyz_player.asm` dentro del runtime (§5.4) |
+| Efectos BeepFx | Port | Reproductor BeepFx en C sobre la cola del beeper con marca de tiempo (`zxv_beeper_event_at`), o renderizado a muestras en Python |
+| Teclado/joystick | Sencillo | Cola de teclas y mandos; `KEMPSTON()`/`MENUJOY` sobre el mando 1 |
+| `SAVE`/`LOAD` | Sencillo | Ficheros en la tarjeta (`zxv_file_*`); `RAMSAVE`/`RAMLOAD` en memoria |
+| Tiempo | Cuidado | `WAIT`/`PAUSE` en cincuentavos (manual): contar con `zxv_time_us`, no con los 60 Hz |
+| Empaquetador `.zxv` | Python, acotado | Cabecera, CRC, bancos, pantalla de carga |
+| Pruebas | Arnés nuevo | `zxv-cli` (emulador sin ventana, capturas por frame) en lugar de ZEsarUX |
+
+## 5. Migrar proyectos del Spectrum
+
+Requisito de Sergio: un `.cyd` hecho para Spectrum debe compilar para ZX-V.
+
+### 5.1 Lo que migra tal cual
+
+Control de flujo, expresiones, variables, arrays, `DATA`, opciones y menus,
+texto, `INK`/`PAPER`/`BORDER` 0-7, `BRIGHT`, `PICTURE`/`DISPLAY`/`BLIT` (en
+unidades de caracter), `TRACK`/`PLAY`/`LOOP` con PT3, `SFX`, `SAVE`/`LOAD`,
+`WAIT`/`PAUSE`, `CHARSET`, `RANDOM`.
+
+### 5.2 El color: una sola superficie, transparente (propuesta)
+
+La familia de atributos (`FILLATTR`, `PUTATTR`, `GETATTR`, `FADEOUT`, `FLASH`)
+depende de un plano de color por celdas independiente de los pixeles
+(MULTITARGET §6). ZX-V no lo tiene. Requisito de Sergio: **que sea
+transparente para el usuario**, sin modos que elegir.
+
+Propuesta: **una sola superficie con sombra**, siempre activa.
+
+- **Lo que se ve** es la VRAM de 4 bpp: cada pixel con su color (0-15, o lo
+  que diga la paleta).
+- **La sombra** guarda, por cada pixel, si es de tinta o de papel (bitmap de
+  1 bpp: 6 KB en modo 0, 24 KB en modo 1) y, por cada celda de 8 x 8, su
+  atributo generalizado (tinta 0-15, papel 0-15, `FLASH`).
+- **El texto** pinta solo los pixeles de su glifo, con la tinta y el papel
+  actuales, y marca la sombra; actualiza el atributo de las celdas que toca.
+  `BRIGHT 1` con `INK`/`PAPER` 0-7 da los colores 8-15.
+- **Los comandos de atributos** trabajan sobre la sombra: `FILLATTR`/`PUTATTR`
+  recolorean la celda (tinta donde el bit es 1, papel donde es 0), sin tocar
+  los pixeles, que es lo que promete el manual; `GETATTR` lee el atributo
+  guardado; `FADEOUT` baja la rampa celda a celda; `FLASH` intercambia tinta y
+  papel cada 16 cincuentavos.
+- **Las imagenes `.scr`** se convierten en compilacion con su sombra exacta:
+  se ven igual que en el Spectrum y los atributos funcionan sobre ellas.
+
+Resultado: un guion Spectrum se ve y se comporta igual, y un guion nuevo puede
+usar `INK 12`, `PALETTE` o PNG sin declarar nada.
+
+Diferencias asumidas:
+
+- **El texto no tiene *color clash*:** en el Spectrum, escribir en una celda
+  cambia el color de todo lo que hay en ella; aqui solo el del glifo. Es una
+  mejora, y lo que dependa del clash se consigue con `PUTATTR`/`FILLATTR`.
+- **Las imagenes PNG** no tienen tinta ni papel: sus celdas se marcan como
+  nativas y los comandos de atributos no las tocan (comportamiento
+  documentado, sin error).
+
+Lo que **no** migra:
+
+- **Codigo Z80 del autor:** `IMPORT`/`CALL` y `ASM ... ENDASM`. Error de
+  compilacion claro en el target `zxv`.
+
+Las librerias de `lib/` si migran, sin cambiar sus ficheros (§5.3).
+
+### 5.3 Las librerias de `lib/`: nucleos nativos en el runtime (propuesta)
+
+`math16_32`, `strings`, `sprites` y `sprites_px` llaman a rutinas Z80 de un
+bloque `ASM ... EXPORTS` con `CALL nat_xxx`. La ABI de `OP_EXTERN`
+(EXTERN_DESIGN) es minima: entrada con `DE = FLAGS`, y toda la E/S por el
+array de variables. Eso se traduce a C tal cual:
+
+```c
+void nat_sprdraw(uint8_t *flags);   /* lee y escribe FLAGS[n], como la Z80 */
+```
+
+- El runtime trae una **tabla de rutinas nativas por nombre** con las de las
+  cuatro librerias, reescritas en C (los sprites, sobre la superficie y la
+  sombra de §5.2).
+- En el target `zxv`, el compilador **no ensambla** los bloques `ASM`: si
+  todos los nombres de `EXPORTS` estan en la tabla del runtime, cada `CALL`
+  apunta a la rutina nativa; si falta alguno, error claro (codigo Z80 sin
+  equivalente en ZX-V).
+- Resultado: las librerias y los guiones que las usan **no cambian**, y el
+  usuario no necesita toolchain. El precio es mantener dos versiones de cada
+  nucleo (Z80 y C), comprobadas con las mismas pruebas.
+- El codigo Z80 propio del autor (`IMPORT` de un `.bin`, `ASM` con nombres
+  que no estan en la tabla) sigue sin migrar. Rutinas RISC-V del usuario,
+  quiza mas adelante; exigirian la toolchain.
+
+### 5.4 WyzTracker: reproductor en C (decidido)
+
+Sergio: **es imperativo un reproductor**. El SDK no reproduce WyzTracker, asi
+que va en el runtime de CYD: port a C de `wyz_player.asm` (~1.200 lineas Z80),
+que escribe los registros del AY por la cola del AY (`zxv_ay_write` /
+`zxv_ay_event`) a 50 pasos por segundo desde el gancho de frame, como hace
+`zxv_music` con el PT3. Los modulos y los instrumentos se empaquetan como
+hoy (comprimidos, en bancos). Sin el limite del banco 1 del Spectrum.
+
+### 5.5 Modo nativo: lo que ZX-V añade
+
+Con el filtrado por target, solo en `zxv`:
+
+- **Color por pixel**: `INK`/`PAPER` 0-15 sin clash; `PALETTE n, rgb` (65.536
+  colores, 16 por linea) y fundidos por paleta (`FADEOUT`/`FADEIN` globales,
+  como en el diseño CPC).
+- **Modo 1, 512 x 384**: 64 x 48 caracteres de 8 x 8; con la fuente
+  proporcional, el doble de texto por pantalla. Muy util para librojuegos.
+- **Imagenes en PNG** de 16 colores (o el `.gfx` del SDK), tamaños libres.
+- **Doble pagina** para cambios de escena sin parpadeo.
+- **Muestras** (`.wav`) y **AYFX** (`.afb`) ademas del beeper; segundo AY.
+- **Memoria**: 240 KB de RAM y los bancos del `.zxv` sin limite practico:
+  desaparecen los limites de 16 KB del interprete y de los efectos.
+
+Estas cosas se activan con keywords propias del target (gramatica
+superconjunto); un guion que no las usa es un guion Spectrum y compila igual.
+
+## 6. Aventuras largas: el sistema de bancos
+
+Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
+
+- **El bytecode se parte en bloques de 16 KB direccionados desde 0**, como en
+  MLD (`set_bank_offset_list([0, 0])`): una etiqueta es `[bloque, direccion]`
+  y el bloque no depende de donde se cargue. Cada bloque es un banco de datos
+  del `.zxv` (`c0`, `c1`...), comprimido con deflate si ocupa menos.
+- **El runtime tiene una cache de bloques** en la RAM de usuario. Si la
+  aventura cabe entera, la carga al arrancar y no vuelve a leer; si no, carga
+  cada bloque al saltar a el (`zxv_bank_load`, milisegundos desde la tarjeta)
+  y saca el usado hace mas tiempo. El byte de bloque admite 255 bloques: unos
+  4 MB de guion.
+- **Los arrays de `DIM` se sacan del bytecode** a una zona residente, como en
+  MLD de 48K (`relocate_arrays_resident`, operando `[0xFE, desplazamiento]`):
+  si su bloque sale de la cache, sus escrituras no se pierden. El
+  empaquetador guarda la zona inicial en su propio banco.
+- **Imagenes, musica y `DATA`**, un banco cada una (`i003`, `t005`, `data`);
+  las imagenes y las pistas se cargan al pedirlas (`PICTURE`, `TRACK`).
+- Desde `EXT:` (unos 80 KB/s) un bloque tarda bastante mas: por eso conviene
+  la carga entera al arrancar cuando cabe.
+
+## 7. Modo 1 y graficos sin *color clash*
+
+### 7.1 El modo de pantalla
+
+- **Modo 0** (256 x 192, 32 x 24 caracteres): el de siempre, y el que usan
+  los proyectos que vienen del Spectrum.
+- **Modo 1** (512 x 384, 64 x 48 caracteres): el doble de texto con la misma
+  fuente. Propuesta: elegirlo en compilacion (opcion del compilador o del
+  fichero de proyecto), porque cambia la geometria entera: margenes, ventanas,
+  `AT`, `BLIT` y el tamaño de las imagenes. Cambiarlo en marcha seria un
+  comando nuevo, si hiciera falta.
+- En modo 1 las coordenadas de caracter llegan a 63 x 47: siguen cabiendo en
+  un byte, asi que el bytecode no cambia. El runtime trabaja en 16 bits por
+  dentro (los 512 pixeles no caben en un byte).
+- **Una imagen `.scr` en modo 1** se dibuja con cada pixel doble, ocupando la
+  pantalla entera: un proyecto Spectrum pasa a modo 1 sin rehacer el arte.
+
+### 7.2 Imagenes sin *color clash*
+
+- **Imagenes PNG** indexadas de hasta 16 colores, de 256 x 192 (modo 0) o
+  512 x 384 (modo 1), o mas pequeñas (como el `-il` de hoy). Se guardan a
+  4 bpp, comprimidas, cada una en su banco.
+- Conviven con las `.scr`: el compilador acepta `003.scr` o `003.png` para la
+  misma imagen.
+- **`PICTURE`/`DISPLAY`/`BLIT` no cambian**: `BLIT` sigue en unidades de
+  caracter y copia pixeles de 4 bpp; sin atributos que arrastrar.
+- **Paleta propia:** un PNG que no use los 16 colores de siempre lleva su
+  paleta, que `DISPLAY` aplica (como el diseño CPC: nunca automatica en
+  `BLIT`, porque la paleta es de toda la pantalla).
+- **Atributos sobre una PNG:** sus celdas quedan marcadas como nativas en la
+  sombra (§5.2) y los comandos de atributos no las tocan.
+
+## 8. Plan por fases (propuesta)
+
+1. **VM en C + empaquetador**, modo compatible, solo texto: el bytecode actual
+   corre en ZX-V. Pruebas con `zxv-cli` y capturas.
+2. **Imagenes** (`.scr` -> pantalla ZX-V), `BLIT`, atributos, `FLASH`,
+   pantalla de carga.
+3. **Sonido**: PT3 por `zxv_music`, WyzTracker en C, BeepFx, `SAVE`/`LOAD` en la tarjeta,
+   teclado/joystick. Con esto, migracion completa de proyectos sin Z80.
+4. **Librerias** de `lib/` con nucleo nativo ZX-V.
+5. **Modo nativo**: front-end consciente del target (MULTITARGET §9),
+   `PALETTE`, modo 1, PNG, muestras. Resaltador + manual + tutorial.
+
+## 9. Decisiones
+
+- [x] **Donde vive el runtime en C**: en este repositorio, en una **rama
+      nueva** (Sergio, 6 dic 2026).
+- [x] **Modelo de color**: transparente para el usuario; una sola superficie
+      con sombra (§5.2). Aprobado por Sergio.
+- [x] **WyzTracker**: reproductor obligatorio (Sergio). Port a C en el runtime
+      (§5.4).
+- [x] **Aventuras largas**: bancos del `.zxv` y cache de bloques (Sergio; §6).
+- [~] **Modo 1 y graficos sin clash** (Sergio pide estudiarlo): propuesta en
+      §7, modo elegido en compilacion.
+- [x] **Libreria `lib/`**: propuesta, nucleos nativos en C dentro del runtime,
+      resueltos por nombre de `EXPORTS`, sin tocar las librerias (§5.3).
+      Aprobado por Sergio.
+
+## 10. Estado de la implementacion
+
+### 10.1 Fase 1 (hecha, 6 dic 2026)
+
+- **Runtime en C** en `src/zxv/`: `vm.c` (los 128 opcodes), `text.c` (texto
+  proporcional, ventanas, margenes, menus, viñetas), `screen.c` (superficie
+  con sombra, §5.2), `input.c` (la matriz del Spectrum: el `KEY_SCAN`,
+  `K_TEST` y `K_DECODE` de la ROM; mando como Kempston), `main.c` (bancos,
+  cache de bloques, el reloj de 50 Hz). `make` lo compila con el SDK
+  (`ZXV_SDK=`) y `make install` lo deja en `src/cydc/cydc/zxv/cyd_zxv.zxv`.
+- **Empaquetador** `src/cydc/cydc/cydc_zxv.py` y target `zxv` en `cydc.py`
+  (`cydc zxv juego.cyd SJASMPLUS SALIDA`: el ensamblador no se usa, pero el
+  argumento sigue siendo obligatorio). `--zxv-mode 1` elige el modo 1.
+- **Arnes para el PC**: `make host` compila el mismo runtime con un SDK
+  simulado (`src/zxv/host/`): `build/cyd_host.exe juego.zxv salida.ppm
+  "w500 ENTER"`. Tiempo simulado, teclas por guion, pantalla en PPM.
+- **Pendiente en la fase 1**: `PICTURE`/`DISPLAY`/`BLIT`, musica, efectos,
+  `SAVE`/`LOAD` en la tarjeta, rutinas nativas (consumen sus operandos y no
+  hacen nada; `CALL` da el error 6) y la pantalla de carga.
+
+### 10.2 Verificado
+
+- En el emulador (`zxv-cli`, modo estricto, sin avisos): guiones propios y los
+  ejemplos `guess_the_number`, `windows`, `multicolumn_menu`, `input_test` y
+  `test` (texto, colores, ventanas, menus en columnas, acentos).
+- **Contra el Spectrum real** (ZEsarUX, 48k, mismo guion): `guess_the_number`
+  da la pantalla identica pixel a pixel; `windows` y `multicolumn_menu`
+  difieren en una sola celda, la viñeta animada (otra fase de su animacion).
+- **Aventura larga**: 200 secciones de 700 caracteres, 146 KB de bytecode en
+  10 bloques (mas que las 8 ranuras de la cache): 250 GOSUB/RETURN entre
+  bloques, contador y array correctos, en el PC y en el emulador.
+- **Modo 1**: los mismos ejemplos con `--zxv-mode 1` (64 x 48 caracteres).
+
+### 10.3 Observaciones abiertas
+
+- **Texto amarillo en vez de blanco (no reproducible)**: en las primeras
+  ejecuciones, un texto con `INK 7` tras un texto largo salio amarillo (el
+  bit 0 del indice de color perdido) en el emulador, aunque el atributo de la
+  celda decia 15 y el arnes del PC lo pintaba blanco. Con el mismo bytecode y
+  el runtime recompilado ya no ocurre (seis ejecuciones seguidas). Si vuelve,
+  sospechar de la transferencia de la pagina (§4.8 de la especificacion).
+- **`zxv-cli --turbo`** no sirve para estas pruebas: ni el BASIC llega a
+  arrancar en 400 fotogramas. Usar tiempo real.
+- **`UPDATE_OPTIONS_POS`** compara la fila de cada opcion con `MIN_X` (en
+  pixeles), no con `MIN_Y`, en el Z80; el runtime C lo replica tal cual para
+  dar los mismos errores. Probable error del original: decision de Sergio.
+- **Memoria**: la cache (8 x 16 KB) va en el BSS y deja unos 21 KB de pila.
+  Para el modo 0 se puede mover a la VRAM oculta (72 KB por pagina) si hace
+  falta sitio para imagenes y musica.

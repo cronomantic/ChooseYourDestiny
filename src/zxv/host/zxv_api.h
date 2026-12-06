@@ -1,0 +1,49 @@
+/*
+ * Choose Your Destiny - runtime for ZX-V: the SDK as seen from a PC.
+ *
+ * A stand-in for the ZX-V SDK headers so the runtime can be built and run on
+ * the development machine (host.c): fast, deterministic tests of the VM
+ * without the emulator. Only what the runtime uses. Not the real SDK.
+ */
+#ifndef ZXV_API_H
+#define ZXV_API_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+extern uint32_t host_vram[2][96 * 1024 / 4];
+extern volatile uint8_t host_border;
+extern volatile uint32_t host_sysflags;
+extern volatile uint8_t host_keyrows[8];
+
+#define ZXV_VRAM0_BASE          ((uintptr_t)host_vram[0])
+#define ZXV_VRAM1_BASE          ((uintptr_t)host_vram[1])
+#define ZXV_V_BORDER            ((uintptr_t)&host_border)
+#define ZXV_SV_SYSFLAGS         ((uintptr_t)&host_sysflags)
+#define ZXV_SYSF_LINK_BUSY      0x01u
+#define ZXV_I_KEYROWS           ((uintptr_t)host_keyrows)
+
+#define ZXV_JOY_RIGHT           0x0001u
+#define ZXV_JOY_LEFT            0x0002u
+#define ZXV_JOY_DOWN            0x0004u
+#define ZXV_JOY_UP              0x0008u
+#define ZXV_JOY_FIRE1           0x0010u
+#define ZXV_JOY_FIRE2           0x0020u
+#define ZXV_JOY_FIRE3           0x0040u
+#define ZXV_JOY_FIRE4           0x0200u
+#define ZXV_JOY_CONNECTED       0x8000u
+
+#define ZXV_E_NOENT             (-1)
+#define ZXV_E_FORMAT            (-14)
+#define ZXV_E_RANGE             (-15)
+
+uint32_t zxv_time_us(void);
+void zxv_set_frame_hook(void (*fn)(void));
+void zxv_wait_vblank(void);
+void zxv_set_mode(int mode);
+void zxv_set_page(int page);
+uint32_t zxv_joy_read(int n);
+void zxv_report_error(int code, const char *msg);
+void zxv_exit_to_basic(int code);
+
+#endif

@@ -381,6 +381,13 @@ def main():
             "cold-boots from the SD card."
         ),
     )
+    target_opts.add_argument(
+        "--zxv-mode",
+        type=int,
+        choices=[0, 1],
+        default=None,
+        help=_("[zxv] Screen mode: 0 = 256x192, 32x24 characters (default); 1 = 512x384, 64x48 characters"),
+    )
     arg_parser.add_argument(
         "-il",
         "--image-lines",
@@ -578,8 +585,8 @@ def main():
     arg_parser.add_argument(
         "model",
         default="plus3",
-        choices=["48k", "128k", "plus3", "mld", "mld128", "esxdos"],
-        help=_("Model of spectrum to target (mld/mld128 are EXPERIMENTAL)"),
+        choices=["48k", "128k", "plus3", "mld", "mld128", "esxdos", "zxv"],
+        help=_("Model of spectrum to target (mld/mld128 are EXPERIMENTAL; zxv is the ZX-V machine)"),
         type=str.lower,
     )
     arg_parser.add_argument(
@@ -642,6 +649,7 @@ def main():
         # arg attribute: (flag name for the message, allowed models)
         "disk_720": ("-720", ("plus3",)),
         "autoboot": ("-autoboot", ("esxdos",)),
+        "zxv_mode": ("--zxv-mode", ("zxv",)),
     }
     for attr, (flag, allowed) in target_only_options.items():
         if getattr(args, attr) and model not in allowed:
@@ -1086,6 +1094,27 @@ def main():
     codegen.import_base_dir = os.path.dirname(os.path.abspath(args.input))
     codegen.import_paths = [os.path.abspath(d) for d in args.import_path]
     codegen.eliminate_dead_code = args.dead_code_elimination
+
+    if model == "zxv":
+        build_zxv_target(
+            args=args,
+            codegen=codegen,
+            code=code,
+            tokens=tokens,
+            font=font,
+            blocks=blocks,
+            sfx=sfx,
+            loading_scr=loading_scr,
+            use_wyz_tracker=args.use_wyz_tracker,
+            force_slice_texts=force_slice_texts,
+            final_output=final_output,
+            work_path=work_path,
+            output_name=output_name,
+            verbose=verbose,
+            timer=timer,
+            tmp_timer=tmp_timer,
+        )
+
     chunks = []
     l_tokens = []
     l_chars = []
@@ -2018,6 +2047,62 @@ def main():
         print(_("{model} generation completed ({tmp_timer})").format(model=model.upper(), tmp_timer=tmp_timer))
     else:
         print(_("TAP/DSK generation completed ({tmp_timer})").format(tmp_timer=tmp_timer))
+    print(_("Compilation successful in {timer}").format(timer=timer))
+    sys.exit(0)
+
+
+def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr,
+                     use_wyz_tracker, force_slice_texts, final_output, work_path,
+                     output_name, verbose, timer, tmp_timer):
+    """The zxv target: the bytecode packed onto the prebuilt CYD runtime for
+    ZX-V (cydc_zxv.py). No assembler involved. Ends the program."""
+    _ = gettext.gettext
+    from cydc_zxv import build_zxv, ZxvError
+
+    codegen.code_extract_declarations(code)
+    if len(codegen.externs) > 0:
+        sys.exit(_("ERROR: native routines (IMPORT/ASM/CALL) are not supported yet on the zxv target."))
+    pending = []
+    if blocks:
+        pending.append(_("images and music"))
+    if sfx is not None:
+        pending.append(_("sound effects"))
+    if loading_scr is not None:
+        pending.append(_("the loading screen"))
+    if pending:
+        emit_warning("COMPILER", _("zxv target: {what} are not supported yet and are left out.").format(
+            what=", ".join(pending)))
+
+    if verbose > 0:
+        print(_("Packing the adventure for ZX-V..."))
+    tmp_timer.reset()
+    output_file = os.path.join(final_output, output_name + ".zxv")
+    try:
+        info = build_zxv(
+            codegen=codegen,
+            code=code,
+            tokens=tokens,
+            font=font,
+            output_file=output_file,
+            name=output_name,
+            slice_text=force_slice_texts,
+            pause_start=args.pause_after_load,
+            show_bytecode=args.show_bytecode,
+            mode=args.zxv_mode or 0,
+        )
+    except ZxvError as e:
+        sys.exit(_("ERROR: {e}").format(e=e))
+    except OSError as e:
+        sys.exit(_("ERROR: could not write the ZX-V program: {e}").format(e=e))
+    emit_codegen_warnings(codegen, args)
+    if args.debug_errors:
+        write_debug_map(codegen, os.path.join(final_output, f"{output_name}.map"))
+
+    if not args.keep_temp:
+        shutil.rmtree(work_path, ignore_errors=True)
+    _WORK["path"] = None
+    print(_("{file}: {chunks} block(s), {bytecode} bytes of bytecode, {size} bytes ({tmp_timer})").format(
+        file=os.path.basename(output_file), tmp_timer=tmp_timer, **info))
     print(_("Compilation successful in {timer}").format(timer=timer))
     sys.exit(0)
 

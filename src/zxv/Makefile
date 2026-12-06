@@ -1,0 +1,53 @@
+# Choose Your Destiny - runtime for ZX-V.
+#
+# Builds the CYD virtual machine for ZX-V with its C SDK. The result, the
+# bare runtime (a .zxv without an adventure), is what the compiler packs the
+# adventures onto (target zxv): the authors don't need this toolchain.
+#
+#   make                       build/cyd_zxv.zxv
+#   make ZXV_SDK=path/to/sdk   another copy of the ZX-V SDK
+#   make install               copies it next to the compiler
+
+ZXV_SDK ?= E:/proyectos/zxv-spec-1.0/sdk
+CROSS   ?= riscv64-unknown-elf-
+CC      := $(CROSS)gcc
+PYTHON  ?= python
+
+MARCH   ?= rv32imac_zicsr_zifencei_zba_zbb_zbs_zbkb_zcb
+CFLAGS  := -march=$(MARCH) -mabi=ilp32 -O2 -g -Wall -Wextra -std=gnu11 \
+           -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
+           -ffunction-sections -fdata-sections -I$(ZXV_SDK)/include
+LDFLAGS := -nostdlib -nostartfiles -static -T $(ZXV_SDK)/zxv.ld -Wl,--gc-sections \
+           -Wl,--no-warn-rwx-segments
+
+SOURCES := main.c vm.c text.c screen.c input.c
+SDK_SRC := $(ZXV_SDK)/crt0.S $(ZXV_SDK)/zxvlib.c $(ZXV_SDK)/zxvbank.c
+
+all: build/cyd_zxv.zxv
+
+build:
+	mkdir -p build
+
+build/cyd_zxv.elf: $(SOURCES) cyd.h | build
+	$(CC) $(CFLAGS) $(LDFLAGS) $(SDK_SRC) $(SOURCES) -lgcc -o $@
+
+build/cyd_zxv.zxv: build/cyd_zxv.elf
+	$(PYTHON) $(ZXV_SDK)/tools/elf2zxv.py $< $@ --name "CYD"
+
+install: build/cyd_zxv.zxv
+	cp build/cyd_zxv.zxv ../cydc/cydc/zxv/cyd_zxv.zxv
+
+clean:
+	rm -rf build
+
+.PHONY: all install clean
+
+# The runtime on the development machine (host/host.c), for fast tests.
+HOST_CC ?= gcc
+build/cyd_host.exe: $(SOURCES) cyd.h host/host.c host/zxv_api.h host/zxv_bank.h | build
+	$(HOST_CC) -O1 -g -Wall -Wextra -std=gnu11 -DCYD_HOST -Ihost -I$(ZXV_SDK)/include \
+	    $(SOURCES) host/host.c $(ZXV_SDK)/lib/inflate.c -o $@
+
+host: build/cyd_host.exe
+
+.PHONY: host

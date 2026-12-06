@@ -1,0 +1,265 @@
+/*
+ * Choose Your Destiny - runtime for ZX-V: running it on a PC.
+ *
+ * The runtime's sources built for the development machine, with this file
+ * standing in for the ZX-V ROM: the banks come from the .zxv file, the time
+ * is simulated (it advances with every look at the clock, so waits end at
+ * once), the keys come from a script and the screen is written out as a
+ * PPM. For fast, deterministic tests of the VM; the emulator remains the
+ * reference for the machine itself.
+ *
+ *   cyd_host GAME.zxv OUT.ppm [KEYS]
+ *
+ * KEYS: a script of tokens separated by spaces, run in order:
+ *   wN     wait N milliseconds (of simulated time)
+ *   ENTER, SPACE, UP, DOWN, LEFT, RIGHT, or one character: press it for
+ *          100 ms and release it for 100 ms
+ * Without KEYS the screen is written once the program has had 5 s.
+ * The screen is also written when the program ends or a system error
+ * stops it (the error number goes to stderr).
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "zxv_api.h"
+#include "zxv_bank.h"
+#include "zxv_inflate.h"
+
+uint32_t host_vram[2][96 * 1024 / 4];
+volatile uint8_t host_border;
+volatile uint32_t host_sysflags;
+volatile uint8_t host_keyrows[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+
+static const char *s_out;
+static uint8_t *s_file;
+static long s_file_len;
+static int s_mode;
+static uint64_t s_us;
+static uint64_t s_next_vbl;
+static void (*s_hook)(void);
+
+/* ------------------------------------------------------------ screen -- */
+
+static const uint8_t PALETTE[16][3] = {
+    {0, 0, 0}, {0, 0, 215}, {215, 0, 0}, {215, 0, 215},
+    {0, 215, 0}, {0, 215, 215}, {215, 215, 0}, {215, 215, 215},
+    {0, 0, 0}, {0, 0, 255}, {255, 0, 0}, {255, 0, 255},
+    {0, 255, 0}, {0, 255, 255}, {255, 255, 0}, {255, 255, 255},
+};
+
+static void write_screen(void)
+{
+    int w = s_mode ? 512 : 256, h = s_mode ? 384 : 192;
+    FILE *f = fopen(s_out, "wb");
+    if (!f) {
+        perror(s_out);
+        return;
+    }
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    const uint8_t *v = (const uint8_t *)host_vram[0];
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint8_t b = v[y * (w / 2) + x / 2];
+            int c = (x & 1) ? b >> 4 : b & 15;
+            fwrite(PALETTE[c], 1, 3, f);
+        }
+    fclose(f);
+}
+
+/* ------------------------------------------------------------- keys -- */
+
+/* Each key of the Spectrum matrix: row, bit, and the shift it needs. */
+static int key_pos(int c, int *row, int *bit, int *shift)
+{
+    static const char *rows[8] = { "\001zxcv", "asdfg", "qwert", "12345",
+                                   "09876", "poiuy", "\002lkjh", " \003mnb" };
+    *shift = 0;
+    if (c >= 'A' && c <= 'Z') {
+        c += 32;
+        *shift = 1;
+    }
+    for (int r = 0; r < 8; r++)
+        for (int b = 0; b < 5; b++)
+            if (rows[r][b] == c) {
+                *row = r;
+                *bit = b;
+                return 1;
+            }
+    return 0;
+}
+
+static char **s_keys;
+static int s_nkeys, s_ki;
+static uint64_t s_key_until;
+static int s_key_state;     /* 0 idle, 1 pressed, 2 released */
+static int s_script_done;
+static uint64_t s_end_at = 5000000;
+
+static void set_key(const char *k, int down)
+{
+    int row = -1, bit = 0, shift = 0;
+    if (!strcmp(k, "ENTER")) { row = 6; bit = 0; }
+    else if (!strcmp(k, "SPACE")) { row = 7; bit = 0; }
+    else if (!strcmp(k, "LEFT")) { row = 3; bit = 4; shift = 1; }
+    else if (!strcmp(k, "DOWN")) { row = 4; bit = 4; shift = 1; }
+    else if (!strcmp(k, "UP")) { row = 4; bit = 3; shift = 1; }
+    else if (!strcmp(k, "RIGHT")) { row = 4; bit = 2; shift = 1; }
+    else if (strlen(k) == 1) key_pos(k[0], &row, &bit, &shift);
+    if (row < 0) {
+        fprintf(stderr, "host: unknown key %s\n", k);
+        exit(2);
+    }
+    for (int r = 0; r < 8; r++)
+        host_keyrows[r] = 0xFF;
+    if (down) {
+        host_keyrows[row] &= (uint8_t)~(1 << bit);
+        if (shift)
+            host_keyrows[0] &= (uint8_t)~1;
+    }
+}
+
+static void run_script(void)
+{
+    while (!s_script_done && s_us >= s_key_until) {
+        if (s_key_state == 1) {
+            set_key(s_keys[s_ki - 1], 0);
+            s_key_state = 2;
+            s_key_until = s_us + 100000;
+            continue;
+        }
+        s_key_state = 0;
+        if (s_ki >= s_nkeys) {
+            s_script_done = 1;
+            s_end_at = s_us + 2000000;
+            return;
+        }
+        const char *k = s_keys[s_ki++];
+        if (k[0] == 'w' && k[1] >= '0' && k[1] <= '9') {
+            s_key_until = s_us + (uint64_t)atoi(k + 1) * 1000;
+        } else {
+            set_key(k, 1);
+            s_key_state = 1;
+            s_key_until = s_us + 100000;
+        }
+    }
+}
+
+/* ------------------------------------------------------------- API -- */
+
+uint32_t zxv_time_us(void)
+{
+    s_us += 20;
+    while (s_us >= s_next_vbl) {
+        s_next_vbl += 16667;
+        if (s_hook)
+            s_hook();
+    }
+    run_script();
+    if (s_script_done && s_us >= s_end_at) {
+        write_screen();
+        exit(0);
+    }
+    return (uint32_t)s_us;
+}
+
+void zxv_set_frame_hook(void (*fn)(void)) { s_hook = fn; }
+void zxv_wait_vblank(void) { uint64_t t = s_next_vbl; while (s_us < t) zxv_time_us(); }
+void zxv_set_mode(int mode) { s_mode = mode; }
+void zxv_set_page(int page) { (void)page; }
+uint32_t zxv_joy_read(int n) { (void)n; return 0; }
+
+void zxv_report_error(int code, const char *msg)
+{
+    fprintf(stderr, "host: report_error %d: %s\n", code, msg);
+    write_screen();
+    exit(3);
+}
+
+void zxv_exit_to_basic(int code)
+{
+    fprintf(stderr, "host: END (%d)\n", code);
+    write_screen();
+    exit(0);
+}
+
+/* ------------------------------------------------------------- banks -- */
+
+static uint32_t rd32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static const uint8_t *find_bank(const char *name)
+{
+    const uint8_t *tail = s_file + s_file_len - 16;
+    if (memcmp(tail, "ZXVBANK1", 8))
+        return NULL;
+    const uint8_t *idx = s_file + rd32(tail + 8);
+    uint32_t n = rd32(idx);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint8_t *e = idx + 16 + 48 * i;
+        if (!strncmp((const char *)e, name, 16))
+            return e;
+    }
+    return NULL;
+}
+
+int zxv_bank_size(const char *name)
+{
+    const uint8_t *e = find_bank(name);
+    return e ? (int)rd32(e + 28) : ZXV_E_NOENT;
+}
+
+int zxv_bank_load(const char *name, void *dst, uint32_t max)
+{
+    const uint8_t *e = find_bank(name);
+    if (!e)
+        return ZXV_E_NOENT;
+    uint32_t off = rd32(e + 20), stored = rd32(e + 24), size = rd32(e + 28);
+    if (size > max)
+        return ZXV_E_RANGE;
+    if (e[17] == 0) {
+        memcpy(dst, s_file + off, size);
+        return (int)size;
+    }
+    int n = zxv_inflate(s_file + off, stored, dst, max);
+    return n < 0 ? ZXV_E_FORMAT : n;
+}
+
+/* -------------------------------------------------------------- main -- */
+
+int cyd_main(void);
+
+int main(int argc, char **argv)
+{
+    if (argc < 3) {
+        fprintf(stderr, "use: cyd_host GAME.zxv OUT.ppm [KEYS]\n");
+        return 2;
+    }
+    FILE *f = fopen(argv[1], "rb");
+    if (!f) {
+        perror(argv[1]);
+        return 2;
+    }
+    fseek(f, 0, SEEK_END);
+    s_file_len = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    s_file = malloc((size_t)s_file_len);
+    if (fread(s_file, 1, (size_t)s_file_len, f) != (size_t)s_file_len)
+        return 2;
+    fclose(f);
+    s_out = argv[2];
+    s_next_vbl = 16667;
+    if (argc > 3) {
+        static char *toks[1024];
+        char *p = strtok(argv[3], " ");
+        while (p && s_nkeys < 1024) {
+            toks[s_nkeys++] = p;
+            p = strtok(NULL, " ");
+        }
+        s_keys = toks;
+    } else {
+        s_script_done = 1;
+    }
+    return cyd_main();
+}

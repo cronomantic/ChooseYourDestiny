@@ -53,3 +53,6 @@ parsetab.py
 
 # MkDocs privacy plugin cache (fonts downloaded when building the site)
 .cache/
+
+# --- Runtime de ZX-V: compilacion local (src/zxv) ---
+/src/zxv/build/
