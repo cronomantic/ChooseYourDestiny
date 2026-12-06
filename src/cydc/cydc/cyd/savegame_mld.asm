@@ -2,9 +2,8 @@
 ; Choose Your Destiny - Dandanator MLD savegame backend
 ; ==============================================================================
 
-; Fixed 4KB EEPROM sectors reserved for save slots.
-; Slot 0 -> sector 124, slot 1 -> 125, slot 2 -> 126, slot 3 -> 127
-SAVE_SECTOR_BASE    EQU 124
+; 4KB EEPROM sectors for the save slots: the ROM generator gives the game four
+; free sectors and writes them in the footer of the MLD (MLD_SECTOR_IDS).
 SAVE_SECTOR_SIZE    EQU $1000
 SAVE_SLOTS_MASK     EQU %00000011
 
@@ -126,57 +125,72 @@ COMPARE_GAME_ID:
     ret
 
 ; ---------------- Dandanator commands ----------------
+; Same dual protocol as SET_DAN_BANK (bank_dan.asm): the command number is
+; written as the VALUE to $0001 (ZEsarUX reads it there), as many times as the
+; number itself (the real hardware counts the writes). The two data of a
+; special command go to $0002 and $0003 the same way, and a write to $0000
+; confirms it. Interrupts must be disabled while a command is sent.
 PAUSELOOPSN EQU 64
 
-DAN_CMD_B:
-.slot_b:
+; Footer of the MLD (its slot 0): the absolute EEPROM sectors that the ROM
+; generator gave to the game for its saved games, one per save slot.
+MLD_SECTOR_IDS EQU 16365
+
+; B = value (and number of writes), HL = address to write it to
+DAN_PULSES:
+    ld a, b
+.pulse:
     nop
     nop
-    ld (0), a
-    djnz .slot_b
+    ld (hl), a
+    djnz .pulse
     ld b, PAUSELOOPSN
-.wait_b:
-    djnz .wait_b
+.wait:
+    djnz .wait
     ret
 
-DAN_RESTORE_ROM:
-    ld b, 33
-    jp DAN_CMD_B
-
-DAN_SET_SLOT_A:
+; A = absolute Dandanator slot [0..31] to map at $0000
+DAN_SET_ABS_SLOT:
+    inc a                     ; The commands count from 1
     ld b, a
-    jp DAN_CMD_B
+    ld hl, DAN_CMD_ADDR
+    jr DAN_PULSES
 
-; Command 48, data1, data2 + confirmation pulse
+; Special command 48: D = data1, E = data2
 DAN_SPECIAL_48:
-    push af
     ld b, 48
-    call DAN_CMD_B
+    ld hl, DAN_CMD_ADDR
+    call DAN_PULSES
     ld b, d
-    call DAN_CMD_B
+    ld hl, DAN_CMD_ADDR+1
+    call DAN_PULSES
     ld b, e
-    call DAN_CMD_B
-    ld (0), a
+    ld hl, DAN_CMD_ADDR+2
+    call DAN_PULSES
+    ld ($0000), a             ; Confirmation
     ld b, PAUSELOOPSN
 .wait_s:
     djnz .wait_s
-    pop af
     ret
 
 ; Input: A = save slot [0..3]
-; Output: A = sector [124..127], E = sector-quarter [0..3], D preserved-ish
+; Output: A = absolute EEPROM sector [4..127] of that save slot; carry set if
+;         the game has none (MLD not placed by a ROM generator: the sector is
+;         0, and sectors 0-3 are the menu's slot). Leaves the MLD's slot 0
+;         mapped at $0000.
 GET_SAVE_SECTOR:
     and SAVE_SLOTS_MASK
     ld e, a
-    add a, SAVE_SECTOR_BASE
-    ld c, a
-    ld a, c
-    and %00000011
-    ld e, a
-    ld a, c
+    ld d, 0
+    xor a
+    call SET_DAN_BANK         ; MLD slot 0: the footer
+    ld hl, MLD_SECTOR_IDS
+    add hl, de
+    ld a, (hl)
+    cp 4                      ; Carry if < 4
     ret
 
-; Input: A = absolute sector [0..127]
+; Input: A = absolute sector [4..127]. Interrupts disabled.
 DAN_EEPROM_ERASE_SECTOR:
     push af
     ld d, 16
@@ -215,7 +229,8 @@ DAN_EEPROM_ERASE_SECTOR:
     jr nz, .waitsec
     ret
 
-; Input: A = absolute sector [0..127], HL = source buffer (4KB)
+; Input: A = absolute sector [4..127], HL = source buffer (4KB).
+; Interrupts disabled.
 DAN_EEPROM_WRITE_SECTOR:
     push hl
     push af
@@ -242,21 +257,30 @@ DAN_EEPROM_WRITE_SECTOR:
     ld a, $A0
     ld ($1555), a
     ldi
-    call .delay
+    push bc
+    push af                   ; P/V: more bytes left
+    dec de
+.prog_wait:                   ; Toggle bit: DQ6 changes while programming
+    ld a, (de)
+    ld b, a
+    ld a, (de)
+    xor b
+    and $40
+    jr nz, .prog_wait
+    inc de
+    pop af
+    pop bc
     jp pe, .write_loop
     ret
-.delay:
-    ld a, (hl)
-    ret
 
-; Input: A = absolute sector [0..127]
+; Input: A = absolute sector [4..127]. Interrupts disabled.
 ; Output: DAN_SAVE_BUFFER contains 4KB payload
 DAN_READ_SECTOR_TO_BUFFER:
     push af
-    ; Sector 124..127 all live in slot 32 of EEPROM map.
-    ld a, 32
-    call DAN_SET_SLOT_A
-
+    rrca
+    rrca
+    and %00111111             ; Slot of the sector: 4 sectors per slot
+    call DAN_SET_ABS_SLOT
     pop af
     and %00000011
     rlca
@@ -268,13 +292,11 @@ DAN_READ_SECTOR_TO_BUFFER:
     ld de, DAN_SAVE_BUFFER
     ld bc, SAVE_SECTOR_SIZE
     ldir
-
-    call DAN_RESTORE_ROM
     ret
 
 ; ------------------------------------------
 ; 0 <- Operation OK
-; 1 <- Dandanator I/O error
+; 1 <- Dandanator I/O error (or no save sectors given to the game)
 DO_SAVE:
     push ix
     push hl
@@ -309,24 +331,28 @@ DO_SAVE:
 
     ld a, (SAVE_SLOT)
     call GET_SAVE_SECTOR
+    jr c, .io_error
+    di
     push af
     call DAN_EEPROM_ERASE_SECTOR
     pop af
     ld hl, DAN_SAVE_BUFFER
     call DAN_EEPROM_WRITE_SECTOR
-
-    call DAN_RESTORE_ROM
     xor a
     jr .end
+.io_error:
+    ld a, 1
 
 .end:
     ld (LAST_SAVE_RESULT), a
+    ld a, (SCRIPT_BANK)
+    call SET_DAN_BANK         ; The script's slot back at $0000; enables interrupts
     pop hl
     pop ix
     ret
 
 ; 0 <- Operation OK
-; 1 <- Dandanator I/O error
+; 1 <- Dandanator I/O error (or no save sectors given to the game)
 ; 2 <- GameId error
 ; 3 <- Slot error
 ; 4 <- Checksum error
@@ -335,8 +361,9 @@ DO_LOAD:
     push hl
 
     ld a, (CURR_SAVE_SLOT)
-    and SAVE_SLOTS_MASK
     call GET_SAVE_SECTOR
+    jr c, .io_error
+    di
     call DAN_READ_SECTOR_TO_BUFFER
 
     ld hl, DAN_SAVE_BUFFER
@@ -361,6 +388,9 @@ DO_LOAD:
     xor a
     jr .end
 
+.io_error:
+    ld a, 1
+    jr .end
 .gameid_error:
     ld a, 2
     jr .end
@@ -372,6 +402,8 @@ DO_LOAD:
 
 .end:
     ld (LAST_SAVE_RESULT), a
+    ld a, (SCRIPT_BANK)
+    call SET_DAN_BANK         ; The script's slot back at $0000; enables interrupts
     pop hl
     pop ix
     ret

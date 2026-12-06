@@ -1206,9 +1206,11 @@ BACKSPACE:
     jr c, .noBacktrack        ; IF Y < MIN_Y, do nothing
     ld d, a                   ; Store the new position Y
     ld a, (PRINTED_LINES)
+    or a                      ; No lines printed since the last page
+    jr z, 3f                  ; (AT, CLEAR, WAITKEY...): stays at 0
     dec a
     ld (PRINTED_LINES), a
-    ld a, (MAX_X_BACKSPACE)   ; Sets X to the right side (MAX_X)
+3:  ld a, (MAX_X_BACKSPACE)   ; Sets X to the right side (MAX_X)
     jr 1b                     ; substract again
 .noLeftBorder:
     ld e, a                   ; Store the new position X

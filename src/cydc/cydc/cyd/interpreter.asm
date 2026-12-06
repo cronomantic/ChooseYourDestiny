@@ -1249,7 +1249,7 @@ OP_CHOOSE_W:
 
 .options:
     ld (DOWN_COUNTER), de
-    ld a, NO_SELECTED_BULLET
+    ld a, SELECTED_BULLET
     call PRINT_SELECTED_OPTION_BULLET
 .inkey:
     call INKEY_MENU

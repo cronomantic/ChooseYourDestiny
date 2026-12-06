@@ -11,12 +11,19 @@ In the emulator:
 - WINDOW and CHARSET didn't recompute where BACKSPACE goes back to.
 - LOAD accepted the saved game of another game whose name started with the
   same letter: only the first byte of the game's id was compared.
+- SAVE and LOAD on MLD left the Spectrum ROM mapped instead of the script,
+  and used fixed sectors instead of the ones the ROM generator gives.
+- BACKSPACE back to the line above, right after a new page (AT, CLEAR,
+  WAITKEY...), took the count of lines of the page from 0 to 255.
 
 In the compiler:
 - A text with more than 126 characters without a space overflowed the
   interpreter's text buffer: now it doesn't compile.
 - The game id of a name of 16 characters or more took 15 bytes.
 - With -trim, the code of CLEAROPTIONS was kept when unused (wrong guard).
+- A picture of fewer lines (-il, num_lines) kept the lines left out in its
+  bitmap, so it took nearly as much as a whole screen; it must still show
+  the same.
 """
 
 import os
@@ -124,6 +131,43 @@ class TestRuntimeFixes(unittest.TestCase):
                 self.assertEqual(flags[0], 42, "program did not finish")
                 self.assertEqual(limit, backspace_limit(min_x, max_x, width),
                                  f"MIN_X={min_x} MAX_X={max_x} width={width}")
+
+    def test_backspace_after_a_new_page(self):
+        # AT starts a new page (PRINTED_LINES = 0); going back to the line
+        # above must not take it to 255.
+        src = "[[ PAGEPAUSE 1\nCLEAR ]]a\nb\n[[ AT 0, 2\nBACKSPACE\nSET 0 TO 42" + SPIN
+        flags, values = run_cyd_ex(src, model="48k", n_bytes=1,
+                                   reads=[("PRINTED_LINES", 0, 1), ("POS_X", 0, 2)])
+        self.assertEqual(flags[0], 42, "program did not finish")
+        self.assertEqual(values[1][1], 1, "BACKSPACE did not go back to the line above")
+        self.assertEqual(values[0][0], 0)
+
+    def test_picture_of_fewer_lines(self):
+        scr = REPO / "examples" / "CYD_presents" / "IMAGES" / "000.scr"
+        data = scr.read_bytes()
+        src = "[[ CLEAR\nPICTURE 0\nDISPLAY 1\nSET 0 TO 42" + SPIN
+        flags, values = run_cyd_ex(src, model="48k", n_bytes=1, images=[str(scr)],
+                                   extra_args=["-il", "96"], reads=[(0x4000, 6144)],
+                                   max_wait=90)
+        self.assertEqual(flags[0], 42, "program did not finish")
+        screen = values[0]
+        for line in range(192):
+            third, row, scan = line >> 6, (line >> 3) & 7, line & 7
+            addr = (third << 11) | (scan << 8) | (row << 5)
+            want = data[addr:addr + 32] if line < 96 else bytes(32)
+            self.assertEqual(bytes(screen[addr:addr + 32]), want, f"line {line}")
+
+    def test_save_and_load_on_mld(self):
+        # The game must go on after SAVE and LOAD (the script's slot mapped
+        # back), and SAVE must find the sectors the ROM generator gave it.
+        # ZEsarUX doesn't emulate writing the flash, so LOAD finds the sector
+        # as it was: checksum error (4).
+        src = ("[[ SET 1 TO 99\nSAVE 0, 0, 2\nSET 2 TO SAVERESULT()\nLOAD 0"
+               "\nSET 3 TO SAVERESULT()\nSET 0 TO 42" + SPIN)
+        for model in ("mld", "mld128"):
+            with self.subTest(model):
+                self.assertEqual(list(run_cyd(src, model=model, n_bytes=4, max_wait=40)),
+                                 [42, 99, 0, 4])
 
     def test_saved_game_of_another_game(self):
         # Two games whose names start with the same letter, on the same SD card:

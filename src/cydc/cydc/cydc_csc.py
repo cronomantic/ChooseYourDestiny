@@ -88,6 +88,8 @@ class ScreenCompress(object):
         for sector in range(3):
             for row in range(8):
                 for char_row in range(8):
+                    # Pixel line on screen: thirds of 64 lines, rows of 8
+                    line_cnt = (sector << 6) + (row << 3) + char_row
                     for col in range(32):
                         if (col >= 16 and mirror_mode) or (line_cnt >= num_lines_scr):
                             self.screen_data[i] = 0

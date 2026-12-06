@@ -88,6 +88,36 @@ class TestCscContainerAndMirror(unittest.TestCase):
         self.assertEqual(mirror_flag(csc), 1)
 
 
+class TestCscCroppedLines(unittest.TestCase):
+    """With fewer lines, the lines left out reach the compressor as zeros."""
+
+    def setUp(self):
+        self._real_compress = cydc_csc.compress_data
+        self.planes = []
+
+        def capture(data, *args, **kwargs):
+            self.planes.append(bytes(data))
+            return _fast_compress(data)
+
+        cydc_csc.compress_data = capture
+
+    def tearDown(self):
+        cydc_csc.compress_data = self._real_compress
+
+    def test_lines_left_out_are_zeros(self):
+        for num_lines in (1, 8, 96, 191, 192):
+            with self.subTest(num_lines=num_lines):
+                self.planes.clear()
+                ScreenCompress(RAMP).convert_to_CSC(num_lines=num_lines, force_mirror=False)
+                bitmap = self.planes[0]
+                for line in range(192):
+                    third, row, scan = line >> 6, (line >> 3) & 7, line & 7
+                    addr = (third << 11) | (scan << 8) | (row << 5)
+                    got = bitmap[line * 32:(line + 1) * 32]
+                    want = RAMP[addr:addr + 32] if line < num_lines else bytes(32)
+                    self.assertEqual(got, want, f"line {line}")
+
+
 class TestCscRealCompression(unittest.TestCase):
     """Real pyZX0 compression (blank screen only -> instant)."""
 

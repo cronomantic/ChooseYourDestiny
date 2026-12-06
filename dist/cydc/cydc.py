@@ -955,8 +955,12 @@ def main():
                                 print(_("{fpath} is set with {scr_num_lines} lines.").format(fpath=fpath, scr_num_lines=scr_num_lines))
                                 if scr_force_mirror:
                                     print(_("{fpath} has forced simmetry.").format(fpath=fpath))
+                # Before 1.7.1 the lines left out of a cropped picture were
+                # compressed anyway: those pictures get a new name to be redone.
                 dpath = os.path.join(
-                    cache_path, f"{i:03d}_{scr_num_lines}_{'m' if scr_force_mirror else 'n'}.csc"
+                    cache_path,
+                    f"{i:03d}_{scr_num_lines}_{'m' if scr_force_mirror else 'n'}"
+                    f"{'_2' if scr_num_lines < 192 else ''}.csc",
                 )
                 if file_must_be_generated(fpath, dpath):
                     b = compress_screen_file(
