@@ -24,8 +24,8 @@ SOURCES := main.c vm.c text.c screen.c input.c zx0.c save.c sound.c wyz.c native
 SDK_SRC := $(ZXV_SDK)/crt0.S $(ZXV_SDK)/zxvlib.c $(ZXV_SDK)/zxvbank.c
 # The music library, PT3 only (ZXV_MUSIC_BIT(ZXV_MUSIC_PT3) = 2), with its
 # state in sound.c (MUS_STATE_EXTERN) so LOOP can change while it plays.
-MUSIC_SRC := $(addprefix $(ZXV_SDK)/music/,music.c core.c afx.c pt3.c pt3tab.c)
-MUSIC_DEFS := -DZXV_MUSIC_FORMATS=2 -DMUS_STATE_EXTERN -I$(ZXV_SDK)/music
+MUSIC_SRC := $(addprefix $(ZXV_SDK)/music/,music.c core.c afx.c pt3.c pt3tab.c zxm.c)
+MUSIC_DEFS := -DZXV_MUSIC_FORMATS=0x86 -DMUS_STATE_EXTERN -I$(ZXV_SDK)/music
 
 all: build/cyd_zxv.zxv
 

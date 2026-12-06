@@ -18,6 +18,7 @@
  * The screen is also written when the program ends or a system error
  * stops it. Next to it, OUT.ppm.flags: the 256 variables (FLAGS).
  */
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -233,6 +234,65 @@ void zxv_ay_event(uint32_t t_us, int reg, int val)
     }
     if (s_ayf)
         fprintf(s_ayf, "%u %d %d\n", t_us, reg, val);
+}
+
+/* What goes to the sample channels and the AYFX effects, to OUT.ppm.snd:
+ * "upload dst len crc32", "define slot addr fmt len", "smp ch slot step vol
+ * pan dur", "afx n", "samples base slot", one per line. */
+static FILE *s_snd;
+
+static void snd_log(const char *fmt, ...)
+{
+    if (!s_snd) {
+        char name[1024];
+        snprintf(name, sizeof name, "%s.snd", s_out);
+        s_snd = fopen(name, "w");
+    }
+    if (s_snd) {
+        va_list ap;
+        va_start(ap, fmt);
+        vfprintf(s_snd, fmt, ap);
+        va_end(ap);
+        fflush(s_snd);
+    }
+}
+
+int zxv_smp_upload(uint32_t dst, const void *src, uint32_t len)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+    for (uint32_t i = 0; i < len; i++) {
+        crc ^= ((const uint8_t *)src)[i];
+        for (int k = 0; k < 8; k++)
+            crc = crc >> 1 ^ (0xEDB88320u & -(crc & 1));
+    }
+    snd_log("upload %u %u %08x\n", dst, len, ~crc);
+    return 0;
+}
+
+int zxv_smp_define(int slot, uint32_t addr, int fmt, uint32_t len, uint32_t loop)
+{
+    (void)loop;
+    snd_log("define %d %u %d %u\n", slot, addr, fmt, len);
+    return 0;
+}
+
+void zxv_music_samples(uint32_t base, int slot) { snd_log("samples %u %d\n", base, slot); }
+int zxv_music_smp_tracks(void) { return 0; }
+void zxv_music_smp_fx(int ch, int slot, uint32_t step, int vol, int pan, uint32_t dur_us)
+{
+    snd_log("smp %d %d %u %d %d %u\n", ch, slot, step, vol, pan, dur_us);
+}
+void zxv_music_sfx_channels(int mask) { (void)mask; }
+int zxv_music_sfx_bank(const void *data, uint32_t size)
+{
+    (void)data;
+    return size ? 1 : 0;
+}
+int zxv_music_sfx_play(int n, int channel)
+{
+    (void)channel;
+    snd_log("afx %d\n", n);
+    return 3;
 }
 
 int zxv_music_play(const void *data, uint32_t size, int flags) { (void)data; (void)size; (void)flags; return 1; }

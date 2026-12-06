@@ -45,6 +45,11 @@ void *pool_alloc(uint32_t n)
     return p;
 }
 
+/* For a buffer only needed for a while at the start (the samples' upload):
+ * what pool_alloc gave after the mark goes back with pool_release. */
+uint32_t pool_mark(void) { return s_pool_used; }
+void pool_release(uint32_t mark) { s_pool_used = mark; }
+
 #define arena_alloc pool_alloc
 
 static void load_bank(const char *name, void *dst, uint32_t max)

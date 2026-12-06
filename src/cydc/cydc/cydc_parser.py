@@ -1647,6 +1647,23 @@ class CydcParser(object):
             "{loc}: Syntax error on PALETTE command: it takes four values (colour, red, green, blue)."
         ).format(loc=loc))
 
+    def p_statement_sample(self, p):
+        """
+        statement : SAMPLE varexpression
+                | SAMPLE varexpression COMMA varexpression COMMA varexpression
+        """
+        # ZX-V: sample n (NNN.wav), at once, without waiting; with volume
+        # (0-64) and pan (0 left, 128 centre, 255 right), or 64 and 128.
+        p[0] = []
+        for e in p[2::2]:
+            p[0] += e if isinstance(e, list) else [e]
+        p[0].append(("POP_SAMPLE",) if len(p) == 3 else ("POP_SAMPLE_VP",))
+
+    def p_statement_ayfx(self, p):
+        "statement : AYFX varexpression"
+        # ZX-V: effect n of the AYFX bank, on the second AY.
+        p[0] = (p[2] if isinstance(p[2], list) else [p[2]]) + [("POP_AYFX",)]
+
     def p_statement_margins(self, p):
         "statement : MARGINS constexpression COMMA constexpression COMMA constexpression COMMA constexpression"
         if len(p) == 9:

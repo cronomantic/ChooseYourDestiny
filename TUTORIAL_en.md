@@ -2822,6 +2822,16 @@ next scene unseen, and `FADEIN` reveals it:
 [[ FADEOUT 25 : CLEAR : PICTURE 3 : DISPLAY 3 : FADEIN 25 ]]
 ```
 
+ZX-V also sounds better. With `SAMPLE` you play a digitized sample: put your
+`.wav` files in a folder (`000.wav`, `001.wav`...), compile with `-smp FOLDER` and
+the script goes on while it sounds, with the music in the background. And if you
+have an AYFX Editor effects bank, give it with `-afb` and play its effects with
+`AYFX`: they sound on the second AY, so the music isn't cut.
+
+```
+[[ SAMPLE 0 : AYFX 2     /* a thunderclap and an effect, at once */ ]]
+```
+
 If you want twice the text per screen, compile with `--zxv-mode 1`: 64 columns
 and 48 rows. And instead of `.scr` files you can use `.png` pictures of up to 16
 colors, with no color clash. All the details are in the manual, section

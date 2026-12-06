@@ -75,6 +75,8 @@ const uint8_t *data_blob(void);
 uint8_t *arr_pool(void);
 void sys_error(int n) __attribute__((noreturn));
 void *pool_alloc(uint32_t n);
+uint32_t pool_mark(void);
+void pool_release(uint32_t mark);
 void img_load(int n);
 void end_program(void) __attribute__((noreturn));
 
@@ -206,6 +208,8 @@ void do_load(int slot);
 
 /* sound.c */
 void snd_init(void);
+void snd_sample(int n, int vol, int pan);
+void snd_ayfx(int n);
 void snd_frame(void);
 void snd_track(int n);
 void snd_play(int a);

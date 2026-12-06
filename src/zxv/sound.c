@@ -15,6 +15,13 @@
  * to give, instead of OUT (254), the changes of the beeper with their time,
  * counted in Z80 T-states at 3.5 MHz as the original loops take, to the
  * timed queue of ZX-V. Like the original it blocks until the effect ends.
+ *
+ * Only on ZX-V: SAMPLE n, the NNN.wav of the adventure (banks "smp" and
+ * "sm0".., 8-bit PCM or ADPCM), uploaded to the sound memory at the start
+ * and played on a free sample channel without waiting; AYFX n, the effects
+ * of an .afb bank (bank "afb") on the channels of the second AY, by the
+ * SDK's library. The music may also be TurboSound (two AY) or a .zxm with
+ * its own samples, which go after those of SAMPLE.
  */
 #include "cyd.h"
 #include "zxv_bank.h"
@@ -31,25 +38,23 @@ static uint32_t s_mod_max;
 static int s_loaded, s_playing, s_noloop;
 static volatile int s_sfx_busy;
 
+/* The music up to t, before an event of the beeper at t. With WyzTracker
+ * the library still plays the AYFX effects: both go to the same timed queue,
+ * each in order, so an effect may sound up to a frame late. */
+static void music_until(uint32_t t)
+{
+    if (wyz_present())
+        wyz_update_until(t);
+    zxv_music_update_until(t);
+}
+
 /* The frame hook: the music's next 35 ms (not while an effect is queuing
  * its own events in order, see sfx()). */
 void snd_frame(void)
 {
     if (s_sfx_busy)
         return;
-    if (wyz_present())
-        wyz_update_until(zxv_time_us() + ZXV_MUSIC_AHEAD_US);
-    else
-        zxv_music_update();
-}
-
-/* The music up to t, before an event of the beeper at t. */
-static void music_until(uint32_t t)
-{
-    if (wyz_present())
-        wyz_update_until(t);
-    else
-        zxv_music_update_until(t);
+    music_until(zxv_time_us() + ZXV_MUSIC_AHEAD_US);
 }
 
 void snd_track(int n)
@@ -278,9 +283,100 @@ void snd_sfx(int n)
     ticks_skip();
 }
 
+/* ------------------------------------------------- samples and AYFX -- */
+
+#define SMP_BANK    (16u * 1024u)       /* cydc_zxv.SMP_BANK */
+
+static struct smp { uint32_t addr, len, rate; } *s_smp;
+static int s_smp_slots, s_smp_fmt, s_smp_next, s_afx;
+
+static uint32_t rd32le(const uint8_t *p)
+{
+    return p[0] | p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+/* The samples to the sound memory (from 0) and their slots in its table;
+ * the samples of a .zxm, after them. */
+static void samples_init(void)
+{
+    int n = zxv_bank_size("smp");
+    if (n < 8)
+        return;
+    uint8_t *idx = pool_alloc((uint32_t)n);
+    if (zxv_bank_load("smp", idx, (uint32_t)n) != n)
+        sys_error(1);
+    s_smp_fmt = idx[0];
+    s_smp_slots = idx[2] | idx[3] << 8;
+    uint32_t total = rd32le(idx + 4);
+    s_smp = pool_alloc((uint32_t)s_smp_slots * sizeof *s_smp);
+    for (int i = 0; i < s_smp_slots; i++) {
+        const uint8_t *e = idx + 8 + 12 * i;
+        s_smp[i].addr = rd32le(e);
+        s_smp[i].len = rd32le(e + 4);
+        s_smp[i].rate = rd32le(e + 8);
+    }
+    uint32_t mark = pool_mark();
+    uint8_t *buf = pool_alloc(SMP_BANK);
+    char name[8] = "sm";
+    uint32_t dst = 0;
+    for (int b = 0; dst < total; b++) {
+        name[2] = (char)('0' + b);          /* 96 KB: 6 banks at most */
+        name[3] = 0;
+        int got = zxv_bank_load(name, buf, SMP_BANK);
+        if (got <= 0 || zxv_smp_upload(dst, buf, ((uint32_t)got + 3u) & ~3u) != ZXV_OK)
+            sys_error(1);
+        dst += (uint32_t)got;
+    }
+    pool_release(mark);
+    for (int i = 0; i < s_smp_slots; i++)
+        if (s_smp[i].addr != 0xFFFFFFFFu)
+            zxv_smp_define(i, s_smp[i].addr, s_smp_fmt, s_smp[i].len, s_smp[i].len);
+    zxv_music_samples((total + 3u) & ~3u, s_smp_slots);
+}
+
+/* SAMPLE n, vol, pan: on a sample channel the song doesn't use, the one
+ * after the last, from the top; without waiting. One that doesn't exist:
+ * nothing (like SFX without effects). */
+void snd_sample(int n, int vol, int pan)
+{
+    if (n >= s_smp_slots || s_smp[n].addr == 0xFFFFFFFFu || !s_smp[n].rate)
+        return;
+    int free = 12 - zxv_music_smp_tracks();
+    if (free <= 0)
+        return;
+    int ch = 11 - s_smp_next++ % free;
+    uint32_t step = zxv_smp_step(s_smp[n].rate);
+    if (s_smp_fmt == ZXV_SMP_ADPCM && step > 0x20000u)
+        step = 0x20000u;
+    uint32_t dur = (uint32_t)((uint64_t)s_smp[n].len * 1000000u / s_smp[n].rate) + 1u;
+    zxv_music_smp_fx(ch, n, step, vol > 64 ? 64 : vol, pan, dur);
+}
+
+/* AYFX n: on a free channel of the second AY (or the one that has sounded
+ * longest). Without a bank, nothing. */
+void snd_ayfx(int n)
+{
+    if (s_afx)
+        zxv_music_sfx_play(n, ZXV_SFX_AUTO);
+}
+
+static void ayfx_init(void)
+{
+    int n = zxv_bank_size("afb");
+    if (n <= 0)
+        return;
+    uint8_t *b = pool_alloc((uint32_t)n);
+    if (zxv_bank_load("afb", b, (uint32_t)n) != n)
+        sys_error(1);
+    zxv_music_sfx_channels(0x38);           /* channels 3-5: the second AY */
+    s_afx = zxv_music_sfx_bank(b, (uint32_t)n) > 0;
+}
+
 void snd_init(void)
 {
     wyz_init();
+    samples_init();
+    ayfx_init();
     int n = zxv_bank_size("sfx");
     if (n > 2) {
         uint8_t *b = pool_alloc((uint32_t)n);

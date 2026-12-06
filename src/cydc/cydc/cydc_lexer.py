@@ -184,6 +184,8 @@ class CydcLexer(object):
         "FADEOUT": "FADEOUT",
         "FADEIN": "FADEIN",
         "PALETTE": "PALETTE",
+        "SAMPLE": "SAMPLE",
+        "AYFX": "AYFX",
         "FILLATTR": "FILLATTR",
         "PUTATTR": "PUTATTR",
         "ATTRVAL": "ATTRVAL",

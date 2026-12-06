@@ -457,3 +457,6 @@ runtime los despacha en `zxv_op()` (`src/zxv/vm.c`).
 | `0x00` | `0x01` | `POP_PALETTE` | `n r g b →` | `PALETTE`: el color n (0-15) de la paleta, en RGB565. |
 | `0x01` | `0x03` | `POP_FADEOUT_PAL` | `frames →` | `FADEOUT` de un valor: la paleta a negro y espera. |
 | `0x02` | `0x05` | `POP_FADEIN` | `frames →` | `FADEIN`: de negro a la paleta y espera. |
+| `0x03` | `0x07` | `POP_SAMPLE` | `n →` | `SAMPLE n`: la muestra n, volumen 64 y centro, sin esperar. |
+| `0x04` | `0x09` | `POP_SAMPLE_VP` | `n vol pan →` | `SAMPLE n, vol, pan`. |
+| `0x05` | `0x0B` | `POP_AYFX` | `n →` | `AYFX n`: el efecto n del banco AYFX, en el segundo AY. |

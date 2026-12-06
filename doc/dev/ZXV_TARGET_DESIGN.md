@@ -275,6 +275,9 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - [x] **Libreria `lib/`**: propuesta, nucleos nativos en C dentro del runtime,
       resueltos por nombre de `EXPORTS`, sin tocar las librerias (§5.3).
       Aprobado por Sergio.
+- [x] **Fase 6** (Sergio, 6 dic 2026): `SAMPLE n[, vol, pan]` con las `.wav`
+      de `-smp`; `AYFX n` con un `.afb` en el segundo AY; `TRACK` con
+      TurboSound y `.zxm`; doble pagina fuera (§12).
 - [x] **Fase 5** (Sergio, 6 dic 2026): opcodes propios de ZX-V en los bytes
       impares (§11.1); `INK`/`PAPER` 0-15 con el mismo comando (§11.2);
       `PALETTE n, r, g, b` y `FADEOUT n`/`FADEIN n` por paleta (§11.3).
@@ -491,7 +494,8 @@ esos comandos en los demas targets con un error claro.
 
 - **Modo 1** sigue eligiendose al compilar (`--zxv-mode 1`, y una clave del
   fichero de proyecto); un comando para cambiarlo en marcha, si hiciera falta.
-- **Muestras** (`.wav`), **AYFX**, segundo AY y **doble pagina**: fase 6.
+- **Muestras** (`.wav`), **AYFX**, segundo AY y **doble pagina**: fase 6
+  (§12).
 - **Proyecto con target `zxv`** (`cyd_project.ini`, `make_adventure`, la GUI):
   el target y `--zxv-mode` desde el fichero de proyecto necesitan que
   `make_adventure` sepa construir y lanzar un `.zxv`. Pendiente.
@@ -525,3 +529,36 @@ esos comandos en los demas targets con un error claro.
   dos idiomas), tutorial (capitulo *Tu aventura en ZX-V*), `VM.md` §13.1 y el
   resaltador (en *Unreleased* de su CHANGELOG, rama local `zxv` del submodulo: menciona
   `zxv`, no subir hasta que ZX-V sea publico).
+
+## 12. Fase 6: sonido de ZX-V (hecho, 6 dic 2026)
+
+- **`SAMPLE n`** y **`SAMPLE n, vol, pan`** (opcodes `0x07`, `0x09`): las
+  `NNN.wav` de `-smp` (`cydc_zxv.read_wav`: PCM de 8 a 32 bits, a mono). Todas
+  en PCM de 8 bits si caben en los 96 KB de la memoria de sonido; si no, todas
+  en IMA ADPCM (bloques de 64 muestras en 36 bytes, spec §5.6, codificador
+  propio en Python); si tampoco, error. Banco `smp` (indice: formato, ranuras,
+  y por ranura desplazamiento, muestras y frecuencia) y `sm0`.. con los datos
+  en trozos de 16 KB. El runtime los sube al arrancar con un bufer de 16 KB del
+  fondo que devuelve despues (`pool_mark`/`pool_release`), define las
+  ranuras y deja las muestras de un `.zxm` detras (`zxv_music_samples`).
+  `SAMPLE` va por `zxv_music_smp_fx` en un canal que la cancion no use, de
+  arriba abajo y por turno, a su altura (`zxv_smp_step`) y sin esperar. Una
+  muestra que no existe se ignora, como `SFX` sin efectos.
+- **`AYFX n`** (`0x0B`): el `.afb` de `-afb` tal cual (banco `afb`), con
+  `zxv_music_sfx_bank` y los canales 3-5 (`zxv_music_sfx_channels(0x38)`): el
+  segundo AY, sin quitar canales a la musica. Con WyzTracker, que no es de la
+  biblioteca, los dos van a la misma cola con hora, cada uno en orden: un
+  efecto puede sonar hasta un frame tarde.
+- **`TRACK`**: la biblioteca se compila con PT3, TurboSound y `.zxm`
+  (`ZXV_MUSIC_FORMATS=0x86`, `zxm.c`); el compilador toma `NNN.zxm` si no hay
+  `NNN.pt3`.
+- **Doble pagina**: fuera (decision de Sergio). La pagina 1 guarda el almacen
+  de imagenes y parte de la cache, y `FADEOUT`/`FADEIN` ya cambian de escena
+  sin que se vea el dibujo.
+- **Verificado**: arnes (`test_sample_and_ayfx`, `TestSamples`: PCM, ADPCM y
+  su error, WAV de 8 bits en estereo) y emulador de ZX-V: la muestra suena
+  1 s a 440 Hz, el AYFX despues; con musica PT3, el audio es identico con y
+  sin `AYFX` salvo mientras suena cada efecto. Sin modulo TurboSound ni
+  `.zxm` de prueba: esos formatos solo se han compilado.
+- **Pendiente**: el proyecto con target `zxv` (`cyd_project.ini`,
+  `make_adventure`, GUI), con las claves de `-smp` y `-afb`.

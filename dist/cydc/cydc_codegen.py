@@ -164,6 +164,9 @@ class CydcCodegen(object):
         "POP_PALETTE": (0x00, "PALETTE"),
         "POP_FADEOUT_PAL": (0x01, "FADEOUT n"),
         "POP_FADEIN": (0x02, "FADEIN"),
+        "POP_SAMPLE": (0x03, "SAMPLE"),
+        "POP_SAMPLE_VP": (0x04, "SAMPLE"),
+        "POP_AYFX": (0x05, "AYFX"),
     }
 
     def __init__(self, gettext):

@@ -2821,6 +2821,16 @@ puedes dibujar la escena siguiente sin que se vea, y `FADEIN` la descubre:
 [[ FADEOUT 25 : CLEAR : PICTURE 3 : DISPLAY 3 : FADEIN 25 ]]
 ```
 
+ZX-V también suena mejor. Con `SAMPLE` tocas una muestra digitalizada: pon tus
+`.wav` en una carpeta (`000.wav`, `001.wav`...), compila con `-smp CARPETA` y el
+guion sigue mientras suena, con la música de fondo. Y si tienes un banco de efectos
+de AYFX Editor, pásalo con `-afb` y tócalos con `AYFX`: suenan en el segundo AY, así
+que la música no se corta.
+
+```
+[[ SAMPLE 0 : AYFX 2     /* un trueno y un efecto, a la vez */ ]]
+```
+
 Si quieres el doble de texto por pantalla, compila con `--zxv-mode 1`: 64 columnas
 y 48 filas. Y en vez de `.scr` puedes poner imágenes `.png` de hasta 16 colores,
 sin *color clash*. Todos los detalles están en el manual, sección **Target ZX-V**.

@@ -137,6 +137,9 @@ enum {
     XOP_POP_PALETTE = 0x00,     /* n, r, g, b */
     XOP_POP_FADEOUT = 0x01,     /* frames: table 0 to black */
     XOP_POP_FADEIN = 0x02,      /* frames: back to its colours */
+    XOP_POP_SAMPLE = 0x03,      /* n */
+    XOP_POP_SAMPLE_VP = 0x04,   /* n, volume, pan */
+    XOP_POP_AYFX = 0x05,        /* n */
 };
 
 static void zxv_op(int op)
@@ -149,6 +152,13 @@ static void zxv_op(int op)
     }
     case XOP_POP_FADEOUT: scr_palette_fade(0, pop()); break;
     case XOP_POP_FADEIN: scr_palette_fade(1, pop()); break;
+    case XOP_POP_SAMPLE: snd_sample(pop(), 64, 128); break;
+    case XOP_POP_SAMPLE_VP: {
+        int pan = pop(), vol = pop();
+        snd_sample(pop(), vol, pan);
+        break;
+    }
+    case XOP_POP_AYFX: snd_ayfx(pop()); break;
     default: sys_error(6);
     }
 }

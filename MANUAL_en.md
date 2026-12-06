@@ -119,6 +119,9 @@ In addition, it can also display compressed images stored on the same disk, as w
     - [BACKSPACE expression](#backspace-expression)
     - [BACKSPACE](#backspace)
     - [SFX varexpression](#sfx-varexpression)
+    - [SAMPLE varexpression](#sample-varexpression)
+    - [SAMPLE varexpression, varexpression, varexpression](#sample-varexpression-varexpression-varexpression)
+    - [AYFX varexpression](#ayfx-varexpression)
     - [PICTURE varexpression](#picture-varexpression)
     - [DISPLAY varexpression](#display-varexpression)
     - [BLIT varexpression, varexpression, varexpression, varexpression AT varexpression, varexpression](#blit-varexpression-varexpression-varexpression-varexpression-at-varexpression-varexpression)
@@ -288,7 +291,7 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
               [--no-warn-gosub] [--no-warn-shared-vars] [--debug-stack] [--debug-errors] [--keep-temp]
               [--token-format {auto,flat,nested}]
               [-pause PAUSE_AFTER_LOAD] [-wyz] [-il NUM_IMAGE_LINES] [-720] [-autoboot]
-              [--zxv-mode {0,1}]
+              [--zxv-mode {0,1}] [-smp SAMPLES_PATH] [-afb AFB_FILE]
               {48k,128k,plus3,mld,mld128,esxdos,zxv} input.cyd [SJASMPLUS_PATH] [OUTPUT_PATH]
 ```
 
@@ -330,6 +333,8 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
 - **\-il NUM_IMAGE_LINES**: Number of lines to use in image files (default 192).
 - **\-720**: If using the +3 format, a 720 KB disk image will be used instead of the standard 180 KB size.
 - **\-\-zxv-mode {0,1}**: [zxv] ZX-V screen mode: 0, 256x192 with 32x24 characters (default); 1, 512x384 with 64x48 characters (see [ZX-V target](#zx-v-target)).
+- **\-smp SAMPLES_PATH**: [zxv] Folder with the samples for `SAMPLE`: `NNN.wav` files (`000.wav` to `255.wav`).
+- **\-afb AFB_FILE**: [zxv] AYFX effects bank (`.afb`) for `AYFX`.
 - **\-autoboot**, **\-\-autoboot**: [esxdos] Also emit `AUTOBOOT.BAS` + `ESXDOS.CFG` so the game cold-boots from the SD card (see the esxDOS note below).
 
 -**{48k,128k,plus3,mld,mld128,esxdos,zxv}**: Spectrum model (or machine) to be used:
@@ -794,8 +799,16 @@ and `BLIT` places them anywhere.
 - [`FADEOUT`](#fadeout-varexpression) with a single value fades the whole screen
   to black, and [`FADEIN`](#fadein-varexpression) brings its colors back.
 
-Using `PALETTE`, `FADEIN` or single-value `FADEOUT` on another target is a
-compilation error.
+- [`SAMPLE`](#sample-varexpression) plays a digitized sample (a `.wav`) along
+  with the music, without waiting for it to end.
+- [`AYFX`](#ayfx-varexpression) plays an effect of an AYFX bank (`.afb`) on the
+  second AY, without taking channels from the music.
+- `TRACK` also takes TurboSound modules (two AY, with the `.pt3` extension) and
+  ZX-V's own format, `.zxm`, which carries its own samples: in the music folder,
+  `NNN.zxm` when there is no `NNN.pt3`.
+
+Using `PALETTE`, `FADEIN`, single-value `FADEOUT`, `SAMPLE` or `AYFX` on another
+target is a compilation error.
 
 ## Native routines (IMPORT / CALL)
 
@@ -1892,6 +1905,35 @@ Equivalent to `BACKSPACE 1`.
 
 If a sound effects file has been loaded, plays the specified effect.
 If no such file has been loaded, the command is ignored.
+
+### SAMPLE varexpression
+
+**ZX-V only.** Plays the given sample, the `NNN.wav` file of the `-smp` folder, at
+its pitch and without waiting for it to end: the script goes on while it sounds,
+along with the music and other samples (up to 12 at once). If that sample doesn't
+exist, the command is ignored.
+
+When compiling, the samples are mixed to mono and stored as 8-bit PCM; if they don't
+fit in ZX-V's 96 KB of sound memory, all of them in ADPCM, a quarter of the size (with
+somewhat less quality). If they don't fit even so, it is a compilation error. They are
+all loaded when the adventure starts.
+
+### SAMPLE varexpression, varexpression, varexpression
+
+**ZX-V only.** Like the previous one, with the volume (0 to 64; without it, 64) and
+the pan (0 left, 128 center, 255 right; without it, 128).
+
+```
+SAMPLE 3, 40, 255      /* sample 003.wav, somewhat lower, on the right */
+```
+
+### AYFX varexpression
+
+**ZX-V only.** Plays the given effect of the AYFX bank (`.afb`, the AYFX Editor
+format) given with `-afb` when compiling, without waiting for it to end. It sounds
+on the channels of the second AY, so the music, on the first one, is not
+interrupted; if the three are busy, it replaces the effect that has been sounding
+longest. Without a bank, the command is ignored.
 
 ### PICTURE varexpression
 

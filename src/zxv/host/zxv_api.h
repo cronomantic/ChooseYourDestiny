@@ -54,6 +54,14 @@ int zxv_file_close(int f);
 void zxv_beeper_event_at(uint32_t t_us, int level);
 void zxv_ay_event(uint32_t t_us, int reg, int val);
 
+/* The sample channels (spec 5.6): on the PC, written to OUT.ppm.snd. */
+#define ZXV_OK                  0
+#define ZXV_SMP_PCM8            0
+#define ZXV_SMP_ADPCM           1
+int zxv_smp_upload(uint32_t dst, const void *src, uint32_t len);
+int zxv_smp_define(int slot, uint32_t addr, int fmt, uint32_t len, uint32_t loop);
+static inline uint32_t zxv_smp_step(uint32_t sample_hz) { return (uint32_t)(((uint64_t)sample_hz << 16) / 48000u); }
+
 uint32_t zxv_time_us(void);
 void zxv_set_frame_hook(void (*fn)(void));
 void zxv_wait_vblank(void);

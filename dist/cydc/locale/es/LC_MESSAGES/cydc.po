@@ -1762,3 +1762,12 @@ msgstr "ERROR: {command} solo existe en el target zxv (ZX-V)."
 
 msgid "{loc}: Syntax error on PALETTE command: it takes four values (colour, red, green, blue)."
 msgstr "{loc}: Error de sintaxis en el comando PALETTE: lleva cuatro valores (color, rojo, verde y azul)."
+
+msgid "[zxv] Screen mode: 0 = 256x192, 32x24 characters (default); 1 = 512x384, 64x48 characters"
+msgstr "[zxv] Modo de pantalla: 0 = 256x192, 32x24 caracteres (por defecto); 1 = 512x384, 64x48 caracteres"
+
+msgid "[zxv] Folder with the samples for SAMPLE: NNN.wav"
+msgstr "[zxv] Carpeta con las muestras de SAMPLE: NNN.wav"
+
+msgid "[zxv] AYFX bank (.afb) for AYFX"
+msgstr "[zxv] Banco de efectos AYFX (.afb) de AYFX"

@@ -445,14 +445,149 @@ def array_pool(codegen, chunks):
     return bytes(pool)
 
 
+# --------------------------------------------------------------- samples --
+
+SMP_MEM = 0x18000               # the sound memory for samples: 96 KB (spec 5.6)
+SMP_BANK = 16 * 1024            # the samples go in banks of this size
+SMP_PCM8, SMP_ADPCM = 0, 1
+ADPCM_BLOCK, ADPCM_BYTES = 64, 36
+ADPCM_MAX_RATE = 96000          # ADPCM steps up to 2.0 of the 48 kHz output
+
+IMA_INDEX = [-1, -1, -1, -1, 2, 4, 6, 8, -1, -1, -1, -1, 2, 4, 6, 8]
+IMA_STEP = [
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+    50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
+    253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
+    1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327,
+    3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442,
+    11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
+    32767,
+]
+
+
+def read_wav(path):
+    """(rate, samples) of a PCM .wav: 16-bit signed, mono (channels mixed)."""
+    import wave
+    try:
+        with wave.open(str(path), "rb") as w:
+            ch, width, rate, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+            raw = w.readframes(n)
+    except (wave.Error, EOFError) as e:
+        raise ZxvError(f"{path}: not a PCM WAV file ({e})")
+    out = []
+    frame = ch * width
+    for f in range(n):
+        acc = 0
+        for c in range(ch):
+            b = raw[f * frame + c * width: f * frame + (c + 1) * width]
+            acc += (b[0] - 128) << 8 if width == 1 else int.from_bytes(b, "little", signed=True) >> (8 * (width - 2))
+        out.append(int(acc / ch))
+    return rate, out
+
+
+def _ima_decode(pred, index, nib):
+    step = IMA_STEP[index]
+    diff = step >> 3
+    if nib & 4:
+        diff += step
+    if nib & 2:
+        diff += step >> 1
+    if nib & 1:
+        diff += step >> 2
+    pred = max(-32768, min(32767, pred - diff if nib & 8 else pred + diff))
+    return pred, max(0, min(88, index + IMA_INDEX[nib]))
+
+
+def adpcm_encode(samples):
+    """IMA ADPCM in independent blocks of 64 samples, 36 bytes each (spec
+    5.6): the first sample and the step index in the header, the other 63
+    in 4 bits. The index goes on from block to block."""
+    out = bytearray()
+    index = 0
+    for b0 in range(0, len(samples), ADPCM_BLOCK):
+        blk = samples[b0:b0 + ADPCM_BLOCK]
+        o = bytearray(ADPCM_BYTES)
+        pred = blk[0]
+        o[0], o[1], o[2] = pred & 0xFF, (pred >> 8) & 0xFF, index
+        for j in range(1, len(blk)):
+            diff, step = blk[j] - pred, IMA_STEP[index]
+            nib = 0
+            if diff < 0:
+                nib, diff = 8, -diff
+            if diff >= step:
+                nib |= 4
+                diff -= step
+            if diff >= step >> 1:
+                nib |= 2
+                diff -= step >> 1
+            if diff >= step >> 2:
+                nib |= 1
+            pred, index = _ima_decode(pred, index, nib)    # as the decoder will
+            o[4 + (j - 1) // 2] |= nib << ((j - 1) & 1) * 4
+        out += o
+    return bytes(out)
+
+
+def adpcm_decode(data, n):
+    """The samples the hardware gets from adpcm_encode (for the tests)."""
+    s = []
+    for b0 in range(0, len(data), ADPCM_BYTES):
+        o = data[b0:b0 + ADPCM_BYTES]
+        pred, index = int.from_bytes(o[0:2], "little", signed=True), o[2]
+        s.append(pred)
+        for j in range(1, ADPCM_BLOCK):
+            nib = (o[4 + (j - 1) // 2] >> ((j - 1) & 1) * 4) & 15
+            pred, index = _ima_decode(pred, index, nib)
+            s.append(pred)
+    return s[:n]
+
+
+def sample_banks(samples):
+    """The banks of SAMPLE n: samples is {n: (rate, 16-bit samples)}. All of
+    them in 8-bit PCM if they fit in the sound memory, else all in ADPCM (a
+    quarter: 36 bytes each 64 samples). Bank "smp", the index:
+      u8 format, u8 0, u16 slots, u32 bytes in all,
+      and per slot u32 offset (0xFFFFFFFF: none), u32 samples, u32 rate;
+    and banks "sm0", "sm1"... with the data, SMP_BANK bytes each, every
+    sample from a multiple of 4 (the upload goes by words)."""
+    if not samples:
+        return []
+    pad = lambda b: b + bytes(-len(b) % 4)
+    pcm = {n: pad(bytes((v >> 8) & 0xFF for v in s)) for n, (_r, s) in samples.items()}
+    fmt = SMP_PCM8
+    data = pcm
+    if sum(len(b) for b in pcm.values()) > SMP_MEM:
+        fmt = SMP_ADPCM
+        for n, (rate, _s) in samples.items():
+            if rate > ADPCM_MAX_RATE:
+                raise ZxvError(f"sample {n:03d}: {rate} Hz, at most {ADPCM_MAX_RATE} in ADPCM")
+        data = {n: pad(adpcm_encode(s)) for n, (_r, s) in samples.items()}
+    total = sum(len(b) for b in data.values())
+    if total > SMP_MEM:
+        raise ZxvError(f"the samples take {total} bytes in ADPCM, more than the {SMP_MEM} of the sound memory")
+    slots = max(samples) + 1
+    index = bytearray(struct.pack("<BBHI", fmt, 0, slots, total))
+    blob = bytearray()
+    for n in range(slots):
+        if n in samples:
+            index += struct.pack("<III", len(blob), len(samples[n][1]), samples[n][0])
+            blob += data[n]
+        else:
+            index += struct.pack("<III", 0xFFFFFFFF, 0, 0)
+    banks = [("smp", bytes(index))]
+    banks += [(f"sm{i}", bytes(blob[o:o + SMP_BANK])) for i, o in enumerate(range(0, len(blob), SMP_BANK))]
+    return banks
+
+
 def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_start,
               show_bytecode=False, mode=0, runtime=None, images=(), csc_images=(),
-              load_scr=None, tracks=(), sfx=None, wyz=None, wyz_tracks=()):
+              load_scr=None, tracks=(), sfx=None, wyz=None, wyz_tracks=(), samples=(), afb=None):
     """csc_images: (number, .csc bytes) of each Spectrum picture; images:
     (number, header, data) of each native one (image_from_png); load_scr: the
     .scr of the loading screen, or None; tracks: (number, PT3 bytes); sfx:
     the "sfx" bank (assemble_sfx), or None; wyz: the "wyz" bank (wyz_bank)
-    and wyz_tracks the numbers of its songs, or None."""
+    and wyz_tracks the numbers of its songs, or None; samples: the banks of
+    sample_banks; afb: the AYFX bank (.afb as it is), or None."""
     """Generate the bytecode for ZX-V and write the .zxv. Returns a summary
     dict (chunks, sizes) for the messages."""
     # Chunks addressed from 0, as on MLD: a label is [chunk, address] and the
@@ -503,6 +638,9 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         items.append(("nat", nat))
     if sfx:
         items.append(("sfx", sfx))
+    items += list(samples)
+    if afb:
+        items.append(("afb", bytes(afb)))
     if wyz:
         items.append(("wyz", wyz))
         # TRACK n must find song n; the player's table has them in order.

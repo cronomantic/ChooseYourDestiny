@@ -388,6 +388,24 @@ def main():
         default=None,
         help=_("[zxv] Screen mode: 0 = 256x192, 32x24 characters (default); 1 = 512x384, 64x48 characters"),
     )
+    target_opts.add_argument(
+        "-smp",
+        "--samples-path",
+        type=str,
+        dest="samples_path",
+        default=None,
+        metavar="SAMPLES_PATH",
+        help=_("[zxv] Folder with the samples for SAMPLE: NNN.wav"),
+    )
+    target_opts.add_argument(
+        "-afb",
+        "--ayfx-bank",
+        type=str,
+        dest="ayfx_bank",
+        default=None,
+        metavar="AFB_FILE",
+        help=_("[zxv] AYFX bank (.afb) for AYFX"),
+    )
     arg_parser.add_argument(
         "-il",
         "--image-lines",
@@ -650,6 +668,8 @@ def main():
         "disk_720": ("-720", ("plus3",)),
         "autoboot": ("-autoboot", ("esxdos",)),
         "zxv_mode": ("--zxv-mode", ("zxv",)),
+        "samples_path": ("-smp", ("zxv",)),
+        "ayfx_bank": ("-afb", ("zxv",)),
     }
     for attr, (flag, allowed) in target_only_options.items():
         if getattr(args, attr) and model not in allowed:
@@ -1051,6 +1071,9 @@ def main():
                 print(_("Reading PT3 files..."))
             for i in range(256):
                 fpath = find_file_any_case(args.tracks_path, f"{i:03d}.PT3")
+                if model == "zxv" and not os.path.isfile(fpath):
+                    # ZX-V also plays its own modules, with samples (.zxm).
+                    fpath = find_file_any_case(args.tracks_path, f"{i:03d}.ZXM")
                 if os.path.isfile(fpath):
                     with open(fpath, "rb") as f:
                         b = list(f.read())
@@ -2116,6 +2139,29 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
         except (ZxvError, OSError) as e:
             sys.exit(_("ERROR: {e}").format(e=e))
 
+    # SAMPLE n: NNN.wav, to 8-bit PCM or ADPCM; AYFX n: the .afb as it is.
+    from cydc_zxv import read_wav, sample_banks
+    samples = {}
+    if args.samples_path is not None:
+        for i in range(256):
+            wav = find_file_any_case(args.samples_path, f"{i:03d}.wav")
+            if os.path.isfile(wav):
+                try:
+                    samples[i] = read_wav(wav)
+                except ZxvError as e:
+                    sys.exit(_("ERROR: {e}").format(e=e))
+    try:
+        smp_banks = sample_banks(samples)
+    except ZxvError as e:
+        sys.exit(_("ERROR: {e}").format(e=e))
+    afb = None
+    if args.ayfx_bank is not None:
+        try:
+            with open(args.ayfx_bank, "rb") as f:
+                afb = f.read()
+        except OSError as e:
+            sys.exit(_("ERROR: {e}").format(e=e))
+
     if verbose > 0:
         print(_("Packing the adventure for ZX-V..."))
     tmp_timer.reset()
@@ -2139,6 +2185,8 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
             sfx=sfx_bank,
             wyz=wyz,
             wyz_tracks=list(wyz_tracks.keys()),
+            samples=smp_banks,
+            afb=afb,
         )
     except ZxvError as e:
         sys.exit(_("ERROR: {e}").format(e=e))

@@ -7,6 +7,7 @@ of the runtime (src/zxv/build/cyd_host.exe, `make host` in src/zxv); they are
 skipped if it has not been built. The ZX-V emulator itself is not used here.
 """
 
+import math
 import os
 import random
 import struct
@@ -530,9 +531,11 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
             self.assertIn(cydc_zxv.STD_RGB[2], {scr[y][x] for y in range(8) for x in range(32)})
 
     def test_zxv_commands_elsewhere(self):
-        """PALETTE, FADEIN and FADEOUT of one value are of the zxv target."""
+        """PALETTE, FADEIN, FADEOUT of one value, SAMPLE and AYFX are of the
+        zxv target."""
         for cmd, name in (("PALETTE 1, 2, 3, 4", "PALETTE"), ("FADEIN 3", "FADEIN"),
-                          ("FADEOUT 3", "FADEOUT n")):
+                          ("FADEOUT 3", "FADEOUT n"), ("SAMPLE 1", "SAMPLE"),
+                          ("SAMPLE 1, 2, 3", "SAMPLE"), ("AYFX 0", "AYFX")):
             with tempfile.TemporaryDirectory() as wd:
                 src = Path(wd) / "t.cyd"
                 src.write_text(f"[[ {cmd} ]]", encoding="utf-8")
@@ -540,6 +543,77 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
                                    capture_output=True, text=True, timeout=300)
             self.assertNotEqual(r.returncode, 0)
             self.assertIn(f"{name} only exists on the zxv target", r.stdout + r.stderr)
+
+
+    # -- samples and AYFX (phase 6) ------------------------------------------
+
+    def test_sample_and_ayfx(self):
+        """SAMPLE n uploads NNN.wav at the start and plays it on a free sample
+        channel (from the top) at its pitch; a sample that doesn't exist is
+        ignored; AYFX n plays effect n of the bank."""
+        import wave
+        with tempfile.TemporaryDirectory() as wd:
+            smp = Path(wd) / "SAMPLES"
+            smp.mkdir()
+            for n, rate, frames in ((0, 22050, 3000), (2, 11025, 1000)):
+                with wave.open(str(smp / f"{n:03d}.wav"), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(rate)
+                    w.writeframes(struct.pack(f"<{frames}h", *[(i * 37) % 2000 - 1000 for i in range(frames)]))
+            afb = Path(wd) / "fx.afb"
+            afb.write_bytes(bytes(8))
+            zxv = _build("[[ SAMPLE 0 : SAMPLE 2, 32, 200 : SAMPLE 1 : AYFX 3 : WAITKEY ]]", wd,
+                         "-smp", str(smp), "-afb", str(afb))
+            out = os.path.join(wd, "s.ppm")
+            subprocess.run([str(HOST), zxv, out, "w300"], capture_output=True, timeout=120)
+            log = Path(out + ".snd").read_text().splitlines()
+        self.assertIn("upload 0 4000 ", " ".join(log[:1]) + " ")   # 3000 + 1000 bytes of PCM8
+        self.assertIn("define 0 0 0 3000", log)
+        self.assertIn("define 2 3000 0 1000", log)
+        self.assertIn("samples 4000 3", log)        # a .zxm's samples go after them
+        self.assertIn(f"smp 11 0 {(22050 << 16) // 48000} 64 128 {3000 * 1000000 // 22050 + 1}", log)
+        self.assertIn(f"smp 10 2 {(11025 << 16) // 48000} 32 200 {1000 * 1000000 // 11025 + 1}", log)
+        self.assertEqual(sum(1 for line in log if line.startswith("smp ")), 2)
+        self.assertIn("afx 3", log)
+
+
+class TestSamples(unittest.TestCase):
+    def test_pcm_when_it_fits(self):
+        banks = dict(cydc_zxv.sample_banks({1: (8000, [256 * k for k in range(-5, 6)])}))
+        fmt, _, slots, total = struct.unpack_from("<BBHI", banks["smp"])
+        self.assertEqual((fmt, slots, total), (cydc_zxv.SMP_PCM8, 2, 12))
+        self.assertEqual(struct.unpack_from("<III", banks["smp"], 8), (0xFFFFFFFF, 0, 0))
+        self.assertEqual(struct.unpack_from("<III", banks["smp"], 20), (0, 11, 8000))
+        self.assertEqual(banks["sm0"][:11], bytes(k & 0xFF for k in range(-5, 6)))
+
+    def test_adpcm_when_it_doesnt(self):
+        rnd = random.Random(3)
+        wave_ = [int(9000 * math.sin(i / 11)) + rnd.randrange(-300, 300) for i in range(120000)]
+        banks = dict(cydc_zxv.sample_banks({0: (22050, wave_)}))
+        fmt, _, _, total = struct.unpack_from("<BBHI", banks["smp"])
+        self.assertEqual(fmt, cydc_zxv.SMP_ADPCM)
+        self.assertEqual(total, (120000 + 63) // 64 * 36)
+        data = b"".join(banks[f"sm{i}"] for i in range(len(banks) - 1))
+        self.assertTrue(all(len(banks[f"sm{i}"]) == cydc_zxv.SMP_BANK for i in range(len(banks) - 2)))
+        dec = cydc_zxv.adpcm_decode(data, len(wave_))
+        rms = (sum((a - b) ** 2 for a, b in zip(wave_[640:], dec[640:])) / len(dec[640:])) ** 0.5
+        self.assertLess(rms, 600)
+
+    def test_too_big(self):
+        with self.assertRaises(cydc_zxv.ZxvError):
+            cydc_zxv.sample_banks({0: (22050, [0] * 200000)})
+
+    def test_wav_8_bit_stereo(self):
+        import wave
+        with tempfile.TemporaryDirectory() as wd:
+            p = os.path.join(wd, "a.wav")
+            with wave.open(p, "wb") as w:
+                w.setnchannels(2)
+                w.setsampwidth(1)
+                w.setframerate(8000)
+                w.writeframes(bytes([128 + 64, 128 - 64, 255, 255]))
+            self.assertEqual(cydc_zxv.read_wav(p), (8000, [0, 127 << 8]))
 
 
 if __name__ == "__main__":

@@ -119,6 +119,9 @@ Además, también puede mostrar imágenes comprimidas y almacenadas en el mismo 
     - [BACKSPACE expression](#backspace-expression)
     - [BACKSPACE](#backspace)
     - [SFX varexpression](#sfx-varexpression)
+    - [SAMPLE varexpression](#sample-varexpression)
+    - [SAMPLE varexpression, varexpression, varexpression](#sample-varexpression-varexpression-varexpression)
+    - [AYFX varexpression](#ayfx-varexpression)
     - [PICTURE varexpression](#picture-varexpression)
     - [DISPLAY varexpression](#display-varexpression)
     - [BLIT varexpression, varexpression, varexpression, varexpression AT varexpression, varexpression](#blit-varexpression-varexpression-varexpression-varexpression-at-varexpression-varexpression)
@@ -288,7 +291,7 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
               [--no-warn-gosub] [--no-warn-shared-vars] [--debug-stack] [--debug-errors] [--keep-temp]
               [--token-format {auto,flat,nested}]
               [-pause PAUSE_AFTER_LOAD] [-wyz] [-il NUM_IMAGE_LINES] [-720] [-autoboot]
-              [--zxv-mode {0,1}]
+              [--zxv-mode {0,1}] [-smp SAMPLES_PATH] [-afb AFB_FILE]
               {48k,128k,plus3,mld,mld128,esxdos,zxv} input.cyd [SJASMPLUS_PATH] [OUTPUT_PATH]
 ```
 
@@ -330,6 +333,8 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
 - **\-il NUM_IMAGE_LINES**: Número de líneas que se emplearán en los ficheros de imagen (por defecto, 192).
 - **\-720**: En caso de usar el formato +3, se usará una imagen de disco de 720 KB en lugar del tamaño estándar de 180 KB.
 - **\-\-zxv-mode {0,1}**: [zxv] Modo de pantalla de ZX-V: 0, 256x192 con 32x24 caracteres (por defecto); 1, 512x384 con 64x48 caracteres (ver [Target ZX-V](#target-zx-v)).
+- **\-smp SAMPLES_PATH**: [zxv] Carpeta con las muestras de `SAMPLE`: ficheros `NNN.wav` (de `000.wav` a `255.wav`).
+- **\-afb AFB_FILE**: [zxv] Banco de efectos AYFX (`.afb`) de `AYFX`.
 - **\-autoboot**, **\-\-autoboot**: [esxdos] Generar también `AUTOBOOT.BAS` + `ESXDOS.CFG` para que el juego arranque directamente desde la tarjeta SD (ver la nota sobre esxDOS más abajo).
 
 -**{48k,128k,plus3,mld,mld128,esxdos,zxv}**: Modelo de Spectrum (o máquina) a emplear:
@@ -795,8 +800,16 @@ doble de texto por pantalla. Las imágenes `.scr` ocupan su tamaño real
 - [`FADEOUT`](#fadeout-varexpression) con un solo valor funde toda la pantalla a
   negro, y [`FADEIN`](#fadein-varexpression) la devuelve a sus colores.
 
-Usar `PALETTE`, `FADEIN` o `FADEOUT` con un solo valor en otro target es un error de
-compilación.
+- [`SAMPLE`](#sample-varexpression) toca una muestra digitalizada (un `.wav`) a la vez
+  que la música, sin esperar a que acabe.
+- [`AYFX`](#ayfx-varexpression) toca un efecto de un banco AYFX (`.afb`) en el
+  segundo AY, sin quitarle canales a la música.
+- `TRACK` acepta también módulos TurboSound (dos AY, con extensión `.pt3`) y el
+  formato propio de ZX-V, `.zxm`, que lleva sus propias muestras: en la carpeta de
+  música, `NNN.zxm` si no hay `NNN.pt3`.
+
+Usar `PALETTE`, `FADEIN`, `FADEOUT` con un solo valor, `SAMPLE` o `AYFX` en otro
+target es un error de compilación.
 
 ## Rutinas nativas (IMPORT / CALL)
 
@@ -1891,6 +1904,35 @@ Equivalente a `BACKSPACE 1`.
 
 Si se ha cargado un fichero de efectos de sonido, reproduce el efecto indicado.
 Si no se ha cargado dicho fichero, el comando es ignorado.
+
+### SAMPLE varexpression
+
+**Solo ZX-V.** Toca la muestra indicada, el fichero `NNN.wav` de la carpeta de
+`-smp`, a su altura y sin esperar a que acabe: el guion sigue mientras suena, a la vez
+que la música y que otras muestras (hay hasta 12 a la vez). Si no existe esa muestra,
+el comando es ignorado.
+
+Al compilar, las muestras se pasan a mono y se guardan en PCM de 8 bits; si en total
+no caben en los 96 KB de la memoria de sonido de ZX-V, todas en ADPCM, que ocupa la
+cuarta parte (con algo menos de calidad). Si tampoco caben así, es un error de
+compilación. Se cargan todas al arrancar la aventura.
+
+### SAMPLE varexpression, varexpression, varexpression
+
+**Solo ZX-V.** Como el anterior, con el volumen (de 0 a 64; sin él, 64) y el
+panorama (0 a la izquierda, 128 en el centro, 255 a la derecha; sin él, 128).
+
+```
+SAMPLE 3, 40, 255      /* la muestra 003.wav, algo más baja, por la derecha */
+```
+
+### AYFX varexpression
+
+**Solo ZX-V.** Toca el efecto indicado del banco AYFX (`.afb`, el formato de AYFX
+Editor) que se pasa al compilar con `-afb`, sin esperar a que acabe. Suena en los
+canales del segundo AY, así que la música, que va en el primero, no se interrumpe;
+si los tres están ocupados, sustituye al efecto que lleva más tiempo sonando. Sin
+banco, el comando es ignorado.
 
 ### PICTURE varexpression
 
