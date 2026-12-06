@@ -260,6 +260,79 @@ class TestHostRuntime(unittest.TestCase):
         half = events[2][0] - events[1][0]          # ~412 us: 1214 Hz
         self.assertLess(abs(half - 412), 30)
 
+    def test_wyz_against_the_z80_player(self):
+        """The C WyzTracker player (src/zxv/wyz.c) against the engine's own
+        Z80 player, run in tests/z80mini.py on the bank the compiler
+        assembles: the AY registers of every interrupt step, the same."""
+        sjasm = REPO / "tools" / ("sjasmplus.exe" if os.name == "nt" else "sjasmplus")
+        if not sjasm.is_file():
+            self.skipTest("sjasmplus not available")
+        sys.path.insert(0, str(REPO / "tests"))
+        from z80mini import Z80
+        from cydc_music import create_wyz_player_bank, compress_track_data
+
+        fixtures = REPO / "tests" / "fixtures" / "wyz"
+        nsteps = 800
+        with tempfile.TemporaryDirectory() as wd:
+            song = compress_track_data(list((fixtures / "000.mus").read_bytes()))[0]
+            instr = (fixtures / "instruments.asm").read_text(encoding="latin1")
+            _res, image = create_wyz_player_bank(wd, str(sjasm), tracks={0: song}, instruments=instr)
+            mem = bytearray(65536)
+            mem[0xC000 : 0xC000 + len(image)] = bytes(image)
+            cpu = Z80(mem)
+
+            def wyz_call(a, b=0):
+                cpu.a, cpu.b, cpu.out = a, b, []
+                cpu.call(0xC000)
+                regs, sel = {}, None
+                for port, v in cpu.out:
+                    if port & 0xFF == 0xFD:
+                        if port >> 8 == 0xFF:
+                            sel = v
+                        else:
+                            regs[sel] = v
+                return regs
+
+            wyz_call(0xFF)
+            wyz_call(1, 0)
+            wyz_call(2, 1)
+            ref, state = [], [0] * 14
+            for _ in range(nsteps):
+                w = wyz_call(0)
+                for r, v in w.items():
+                    state[r] = v
+                ref.append(tuple(state[:13]) + (w.get(13, 0),))
+
+            src = Path(wd) / "t.cyd"
+            src.write_text("[[ TRACK 0 : PLAY 1 : WAITKEY ]]")
+            r = subprocess.run([sys.executable, str(CYDC), "zxv", str(src), str(sjasm), wd, "-n", "t",
+                                "-trk", str(fixtures), "-wyz"], capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
+            out = os.path.join(wd, "s.ppm")
+            subprocess.run([str(HOST), os.path.join(wd, "t.zxv"), out, f"w{(nsteps + 60) * 20}"],
+                           capture_output=True, timeout=300)
+            steps = {}
+            for line in Path(out + ".ay").read_text().split("\n"):
+                if line:
+                    t, reg, v = map(int, line.split())
+                    steps.setdefault(t, {})[reg] = v
+        port, state = [], [0] * 14
+        t, end = min(steps), max(steps)
+        while t <= end:                 # a step without changes writes nothing
+            for r, v in steps.get(t, {}).items():
+                state[r] = v
+            port.append(tuple(state[:13]) + (steps.get(t, {}).get(13, 0),))
+            t += 20000
+
+        def first_sound(seq):
+            return next(i for i, row in enumerate(seq) if any(row[8:11]))
+
+        a, b = first_sound(ref), first_sound(port)
+        n = min(len(ref) - a, len(port) - b)
+        self.assertGreater(n, 600)
+        for k in range(n):
+            self.assertEqual(port[b + k], ref[a + k], f"step {k}")
+
     def test_png_without_clash(self):
         with tempfile.TemporaryDirectory() as wd:
             img = Path(wd) / "IMAGES"
