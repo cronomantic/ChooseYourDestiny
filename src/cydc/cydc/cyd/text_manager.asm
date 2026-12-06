@@ -1320,8 +1320,9 @@ SCROLL_WIN:
 
     ; a = number of options
 UPDATE_OPTIONS_POS:
-    ld bc, (MIN_X)               ;c = MIN_Y
     ld b, a                      ;Number of options -> b
+    ld a, (MIN_Y)
+    ld c, a                      ;c = MIN_Y (rows, in chars)
     ld de, 8
     ld hl, OPTIONS_TABLE+1  ;Set pointer to first Y parameter
 1:  dec (hl)

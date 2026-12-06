@@ -7,6 +7,9 @@
 Each one must behave exactly as before, so the tests pin the old results: the
 comparison truth table, the option picked (and CHOOSE IF CHANGED's calls) for a
 sequence of key presses, and the screen the previous renderer printed.
+
+Also UPDATE_OPTIONS_POS, which checked the option rows after a scroll against
+the left margin (MIN_X) instead of the top row of the window (MIN_Y).
 """
 
 import sys
@@ -15,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from emu_harness import emulator_available, run_cyd_ex
+from emu_harness import emulator_available, run_cyd, run_cyd_ex
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -80,8 +83,48 @@ GOTO spin
 ]]"""
 
 
+def scrolled_menu(margins, before, after):
+    """Two options, then enough lines for the window to scroll once with the menu
+    on screen (PAGEPAUSE 0, so no key is needed). FLAGS[1] = 42 only if the
+    scroll did not stop the program with a system error."""
+    return (f"[[ MARGINS {margins} : PAGEPAUSE 0 : CLEAR : SET 0 TO 42 ]]"
+            + "x\n" * before
+            + "[[ OPTION GOTO a ]]A\n[[ OPTION GOTO b ]]B\n"
+            + "y\n" * after
+            + "[[ SET 1 TO 42\nLABEL spin\nGOTO spin\nLABEL a\nLABEL b\nGOTO spin ]]")
+
+
+# After a scroll, UPDATE_OPTIONS_POS moves every option one row up and gives
+# system error 8 if one leaves the window by the top. It compared the row with
+# MIN_X (pixels) instead of MIN_Y (rows).
+SCROLL_CASES = {
+    # Rows 0-9 from column 4 (MIN_X = 32 px): the options go from rows 8 and 9
+    # to 7 and 8, still inside. It used to give error 8 (7 < 32).
+    "left margin": (scrolled_menu("4, 0, 24, 10", 8, 0), True, (7, 8)),
+    # Rows 5-14 from column 0: the option on row 5 goes to row 4, above the
+    # window. It used to go on with the option out of the window.
+    "top margin": (scrolled_menu("0, 5, 32, 10", 0, 8), False, (4, 6)),
+}
+
+
 @unittest.skipUnless(emulator_available(), "sjasmplus/ZEsarUX not available under tools/")
 class TestInterpreterRuntime(unittest.TestCase):
+    def test_options_after_scroll(self):
+        # (program, finishes, option rows afterwards). Without error both options
+        # move up; with error 8 the routine stops at the first one.
+        for model in ("48k", "128k", "plus3", "esxdos", "mld", "mld128"):
+            for name, (src, finishes, rows) in SCROLL_CASES.items():
+                with self.subTest(model=model, case=name):
+                    if model in ("mld", "mld128"):
+                        flags = run_cyd(src, model=model, n_bytes=2)
+                    else:
+                        flags, (table,) = run_cyd_ex(src, model=model, n_bytes=2,
+                                                     reads=[("OPTIONS_TABLE", 0, 16)])
+                        self.assertEqual((table[1], table[9]), rows, "option rows")
+                    self.assertEqual(flags[0], 42, "program did not start")
+                    self.assertEqual(flags[1], 42 if finishes else 0,
+                                     "finished" if not finishes else "system error")
+
     def test_comparisons(self):
         flags = run_cyd_ex(comparison_program(), model="48k", n_bytes=1 + len(PAIRS) * len(OPS))
         self.assertEqual(flags[0], 42, "program did not finish")
