@@ -22,6 +22,7 @@ Además, también puede mostrar imágenes comprimidas y almacenadas en el mismo 
     - [`strings.cyd` — cadenas de texto](#stringscyd--cadenas-de-texto)
     - [`sprites.cyd` — sprites con máscara](#spritescyd--sprites-con-máscara)
     - [`sprites_px.cyd` — sprites con X al píxel](#sprites_pxcyd--sprites-con-x-al-píxel)
+  - [Target ZX-V](#target-zx-v)
   - [Rutinas nativas (IMPORT / CALL)](#rutinas-nativas-import--call)
     - [Cómo escribir la rutina](#cómo-escribir-la-rutina)
     - [Ejemplo](#ejemplo)
@@ -126,6 +127,9 @@ Además, también puede mostrar imágenes comprimidas y almacenadas en el mismo 
     - [TYPERATE expression](#typerate-expression)
     - [MARGINS expression, expression, expression, expression](#margins-expression-expression-expression-expression)
     - [FADEOUT expression, expression, expression, expression](#fadeout-expression-expression-expression-expression)
+    - [FADEOUT varexpression](#fadeout-varexpression)
+    - [FADEIN varexpression](#fadein-varexpression)
+    - [PALETTE varexpression, varexpression, varexpression, varexpression](#palette-varexpression-varexpression-varexpression-varexpression)
     - [AT varexpression, varexpression](#at-varexpression-varexpression)
     - [FILLATTR varexpression, varexpression, varexpression, varexpression, varexpression](#fillattr-varexpression-varexpression-varexpression-varexpression-varexpression)
     - [PUTATTR varexpression, varexpression AT varexpression, varexpression](#putattr-varexpression-varexpression-at-varexpression-varexpression)
@@ -284,7 +288,8 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
               [--no-warn-gosub] [--no-warn-shared-vars] [--debug-stack] [--debug-errors] [--keep-temp]
               [--token-format {auto,flat,nested}]
               [-pause PAUSE_AFTER_LOAD] [-wyz] [-il NUM_IMAGE_LINES] [-720] [-autoboot]
-              {48k,128k,plus3,mld,mld128,esxdos} input.cyd [SJASMPLUS_PATH] [OUTPUT_PATH]
+              [--zxv-mode {0,1}]
+              {48k,128k,plus3,mld,mld128,esxdos,zxv} input.cyd [SJASMPLUS_PATH] [OUTPUT_PATH]
 ```
 
 - **\-h**: Muestra la ayuda
@@ -324,15 +329,17 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
 - **\-wyz**: Usar música de tipo WyzTracker, en lugar de Vortex Tracker.
 - **\-il NUM_IMAGE_LINES**: Número de líneas que se emplearán en los ficheros de imagen (por defecto, 192).
 - **\-720**: En caso de usar el formato +3, se usará una imagen de disco de 720 KB en lugar del tamaño estándar de 180 KB.
+- **\-\-zxv-mode {0,1}**: [zxv] Modo de pantalla de ZX-V: 0, 256x192 con 32x24 caracteres (por defecto); 1, 512x384 con 64x48 caracteres (ver [Target ZX-V](#target-zx-v)).
 - **\-autoboot**, **\-\-autoboot**: [esxdos] Generar también `AUTOBOOT.BAS` + `ESXDOS.CFG` para que el juego arranque directamente desde la tarjeta SD (ver la nota sobre esxDOS más abajo).
 
--**{48k,128k,plus3,mld,mld128,esxdos}**: Modelo de Spectrum a emplear:
+-**{48k,128k,plus3,mld,mld128,esxdos,zxv}**: Modelo de Spectrum (o máquina) a emplear:
   -- **48k**: Versión para cinta en formato TAP, no incluye el reproductor de PT3 ni WyzTracker y se carga todo de una vez. Depende del tamaño de la memoria disponible.
   -- **128k**: Versión para cinta en formato TAP, se carga todo de una vez en los bancos de memoria y depende del tamaño de la memoria disponible.
   -- **plus3**: Esta versión generará un fichero DSK para ejecutarlo en Spectrum +3. Los recursos se cargan dinámicamente según se necesiten y depende del tamaño en disco.
   -- **mld** (EXPERIMENTAL): Genera un fichero `.MLD` para cartucho **Dandanator Mini** en modo 48K. El texto, las imágenes y el bytecode se leen directamente desde los slots del cartucho (no usa bancos de RAM ni reproduce música), y aprovecha varios slots Dandanator (hasta ~256 KB de contenido). Usa el sistema de guardado del cartucho.
   -- **mld128** (EXPERIMENTAL): Genera un fichero `.MLD` para **Dandanator Mini** orientado a Spectrum 128K. Como el resto (texto/imágenes/bytecode) se lee desde los slots del cartucho, los bancos de RAM se reservan para lo que debe estar en RAM: la **música** (PT3/WyzTracker, que se reproduce desde RAM) y los **arrays `DIM`** (que deben ser escribibles; se reparten en bancos RAM dedicados que nunca colisionan con la música). Aprovecha muchos slots Dandanator (hasta ~480 KB de contenido). Limitación conocida: si la música, los arrays y el contenido fuerzan a usar todos los bancos de RAM, la compilación aborta con un error claro.
   -- **esxdos**: Versión para interfaces **divMMC/divIDE con tarjeta SD** (esxDOS), orientada a Spectrum 128K. Funciona como el `plus3` (recursos cargados dinámicamente por demanda desde ficheros), pero accediendo a la SD mediante la API de esxDOS (`RST $08`) en lugar del disco +3. A diferencia del resto de targets, **no produce un único fichero**, sino varios ficheros que hay que copiar a la SD (ver la nota más abajo). Incluye la opción `-autoboot`.
+  -- **zxv**: Genera un fichero `.zxv` para **ZX-V**, una máquina RISC-V con un motor reescrito en C que ejecuta el mismo guion. Ver [Target ZX-V](#target-zx-v).
 
 - **input.cyd**: Fichero de entrada con el guion de la aventura.
 - **SJASMPLUS_PATH**: Ruta al ejecutable de SjASMPlus.
@@ -738,6 +745,58 @@ Hay un ejemplo en `examples/sprites_px`: el de `examples/sprites` con el persona
 caminando píxel a píxel.
 
 ---
+
+## Target ZX-V
+
+ZX-V es una máquina de 32 bits (RISC-V) con la pantalla del Spectrum y mucho más
+color. Su motor está reescrito en C, pero ejecuta el mismo bytecode, así que un
+guion del Spectrum compila tal cual con el target `zxv`:
+
+```
+cydc zxv aventura.cyd SJASMPLUS_PATH OUTPUT_PATH
+```
+
+El resultado es un único fichero `.zxv`, que se carga desde la tarjeta con
+`LOAD "aventura"`. SjASMPlus solo se usa para los efectos de BeepFx y la música
+de WyzTracker; el argumento sigue siendo obligatorio.
+
+**Lo que migra tal cual:** el texto, los menús, las ventanas, las variables, los
+arrays, `DATA`, las imágenes `.scr` (con `-il` y `images.json`), `BLIT`, la
+pantalla de carga, los efectos de BeepFx, la música PT3 y la de WyzTracker
+(`-wyz`), `SAVE`/`LOAD` (el mismo `.SAV` que en esxDOS) y las librerías de `lib/`,
+que en ZX-V tienen su propia versión nativa. Las aventuras largas no tienen el
+límite de memoria del Spectrum: el bytecode se lee por bloques según se necesita.
+
+**Lo que no migra:** las rutinas nativas propias (`IMPORT` y `ASM`), que son
+código Z80. El compilador da un error claro.
+
+**El texto no tiene *color clash*:** cada carácter se pinta con su tinta y su
+papel, aunque comparta celda con otro de otro color. Los comandos de atributos
+(`FILLATTR`, `PUTATTR`, `FLASH`, `FADEOUT` de cuatro valores) siguen trabajando
+por celdas, como en el Spectrum.
+
+**Imágenes PNG:** si en la carpeta de imágenes hay un `NNN.png` en vez de un
+`NNN.scr`, la imagen se guarda con sus colores píxel a píxel (hasta 16), sin
+*color clash*. Si usa colores propios, lleva su paleta, que `DISPLAY` aplica a toda
+la pantalla.
+
+**Modo 1:** con `--zxv-mode 1` la pantalla es de 512x384, 64x48 caracteres: el
+doble de texto por pantalla. Las imágenes `.scr` ocupan su tamaño real
+(32x24 caracteres) y `BLIT` las coloca donde se quiera.
+
+**Lo que solo existe en ZX-V:**
+
+- `INK` y `PAPER` aceptan valores de 0 a 15. De 8 a 15 son los colores
+  brillantes, y cada píxel lleva el suyo, así que en una misma celda puede haber
+  tinta brillante y papel normal. De 0 a 7 funcionan como en el Spectrum, con
+  `BRIGHT`.
+- [`PALETTE`](#palette-varexpression-varexpression-varexpression-varexpression)
+  cambia cualquiera de los 16 colores.
+- [`FADEOUT`](#fadeout-varexpression) con un solo valor funde toda la pantalla a
+  negro, y [`FADEIN`](#fadein-varexpression) la devuelve a sus colores.
+
+Usar `PALETTE`, `FADEIN` o `FADEOUT` con un solo valor en otro target es un error de
+compilación.
 
 ## Rutinas nativas (IMPORT / CALL)
 
@@ -1793,11 +1852,11 @@ Controla si al rellenar por completo el área de texto actual, debe solicitar co
 
 ### INK varexpression
 
-Define el valor del color de los caracteres (tinta). Valores de 0-7, correspondientes a los colores del Spectrum.
+Define el valor del color de los caracteres (tinta). Valores de 0-7, correspondientes a los colores del Spectrum. En ZX-V, de 0 a 15: de 8 a 15 son los colores brillantes, independientes de `BRIGHT` (ver [Target ZX-V](#target-zx-v)).
 
 ### PAPER varexpression
 
-Define el valor del color del fondo (papel). Valores de 0-7, correspondientes a los colores del Spectrum.
+Define el valor del color del fondo (papel). Valores de 0-7, correspondientes a los colores del Spectrum. En ZX-V, de 0 a 15, como `INK`.
 
 ### BORDER varexpression
 
@@ -1897,6 +1956,35 @@ Hace un fundido en negro en el área de pantalla definida por los parámetros qu
 - Alto (en caracteres).
 
 Los tamaños y posiciones siempre se definen como si fuesen caracteres 8x8. La parte del área que quede fuera de la pantalla no se toca, y con un ancho o un alto de 0 no hace nada.
+
+### FADEOUT varexpression
+
+**Solo ZX-V.** Funde toda la pantalla a negro cambiando la paleta, en el número de
+frames indicado (50 por segundo), y espera a que acabe. La pantalla se queda en
+negro hasta un `FADEIN`, aunque se escriba o se dibuje en ella, así que se puede
+preparar la escena siguiente sin que se vea. Con 0, el cambio es inmediato.
+
+```
+FADEOUT 25 : CLEAR : PICTURE 2 : DISPLAY 2 : FADEIN 25
+```
+
+### FADEIN varexpression
+
+**Solo ZX-V.** Devuelve la pantalla de negro a sus colores en el número de frames
+indicado, después de un `FADEOUT` de un valor, y espera a que acabe. Sin un
+`FADEOUT` antes, no hace nada.
+
+### PALETTE varexpression, varexpression, varexpression, varexpression
+
+**Solo ZX-V.** Cambia el color indicado (0-15) por el que forman sus componentes
+roja, verde y azul (cada una de 0 a 255). Cambia al momento todo lo que haya en
+pantalla con ese color, texto incluido. Los colores de una imagen PNG con paleta
+propia sustituyen a estos mientras se ve; una imagen sin paleta devuelve los de la
+aventura.
+
+```
+PALETTE 3, 255, 128, 0 : INK 3     /* el magenta pasa a ser naranja */
+```
 
 ### AT varexpression, varexpression
 

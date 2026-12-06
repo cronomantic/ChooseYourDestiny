@@ -94,15 +94,23 @@ extern int SCR_W, SCR_H, SCR_COLS, SCR_ROWS;
 void scr_init(int mode);
 void vram_guard(void);
 void scr_border(int c);
-void scr_put_byte(int cx, int py, uint8_t bits, uint8_t keep, uint8_t attr);
-void scr_put_8x8(int cx, int cy, const uint8_t *glyph, uint8_t attr);
-void scr_set_attr(int cx, int cy, uint8_t attr);
-uint8_t scr_get_attr(int cx, int cy);
-void scr_clear_rect(int cx, int cy, int w, int h, uint8_t attr);
+/* An attribute: the Spectrum's byte (ink, paper, bright, flash) and, on
+ * ZX-V, ink or paper 8-15 of their own (INK/PAPER 8-15): colour per pixel. */
+typedef uint16_t attr_t;
+#define ATTR_INK_HI     0x100
+#define ATTR_PAPER_HI   0x200
+
+void scr_put_byte(int cx, int py, uint8_t bits, uint8_t keep, attr_t attr);
+void scr_put_8x8(int cx, int cy, const uint8_t *glyph, attr_t attr);
+void scr_set_attr(int cx, int cy, attr_t attr);
+uint8_t scr_get_attr(int cx, int cy);   /* the Spectrum's byte */
+void scr_clear_rect(int cx, int cy, int w, int h, attr_t attr);
 void scr_scroll_up(int cx, int cy, int w, int h);
 void scr_fill_attr(int cx, int cy, int w, int h, uint8_t attr);
 void scr_put_attr(int cx, int cy, uint8_t attr, uint8_t mask);
 void scr_fade_step(int cx, int cy, int w, int h);
+void scr_palette(int n, uint16_t rgb565);
+void scr_palette_fade(int in, int frames);
 void scr_flash_update(void);
 uint8_t *scr_vram1_free(void);
 uint32_t scr_vram1_free_size(void);
@@ -114,8 +122,8 @@ void scr_blit(int sx, int sy, int w, int h, int dx, int dy);
 uint8_t scr_bits_get(int cx, int py);
 void scr_bits_set(int cx, int py, uint8_t v, uint8_t keep);
 void scr_attr_set(int cx, int cy, uint8_t a);
-void scr_cell_save(int cx, int cy, uint32_t *words, uint8_t *bits, uint8_t *attr, uint8_t *native);
-void scr_cell_restore(int cx, int cy, const uint32_t *words, const uint8_t *bits, uint8_t attr,
+void scr_cell_save(int cx, int cy, uint32_t *words, uint8_t *bits, attr_t *attr, uint8_t *native);
+void scr_cell_restore(int cx, int cy, const uint32_t *words, const uint8_t *bits, attr_t attr,
                       uint8_t native);
 uint8_t img_bits_get(int x, int y);
 uint8_t img_attr_get(int x, int y);
@@ -143,8 +151,8 @@ typedef struct {
     int pos_x, pos_y, min_x, min_y, max_x, max_y, printed_lines;
 } cyd_win;
 extern cyd_win W;                   /* the current window */
-extern uint8_t ATTR_P;
-extern uint8_t ATTR_T;
+extern attr_t ATTR_P;
+extern attr_t ATTR_T;
 extern uint8_t g_num_options, g_selected_option, g_selected_option_value;
 extern uint8_t g_incr_x_option, g_incr_y_option, g_default_option;
 extern uint8_t g_option_bullet_enabled;
@@ -161,10 +169,10 @@ extern cyd_option g_options[MAXIMUM_OPTIONS];
 #define SELECTED_BULLET     128
 #define WAIT_TO_KEY_BULLET  (SELECTED_BULLET + 8)
 
-void ink(int a, uint8_t *attr);
-void paper(int a, uint8_t *attr);
-void bright(int a, uint8_t *attr);
-void flash(int a, uint8_t *attr);
+void ink(int a, attr_t *attr);
+void paper(int a, attr_t *attr);
+void bright(int a, attr_t *attr);
+void flash(int a, attr_t *attr);
 void border(int a);
 void init_win(void);
 void set_margins(int x, int y, int w, int h);

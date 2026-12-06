@@ -494,6 +494,53 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
                          [white, white, white, black, ink, ink, ink, paper])
         self.assertEqual(saved, plain)
 
+    # -- native mode (phase 5) -----------------------------------------------
+
+    def test_ink_paper_0_15(self):
+        """INK/PAPER 8-15: a colour of their own for each pixel, bright and
+        not bright in the same cell; GETATTR gives the Spectrum's byte."""
+        src = ("[[ PAPER 0 : INK 10 : CLEAR ]]AB[[ INK 2 ]]CD[[ PAPER 9 : INK 15 ]]EF"
+               "[[ SET 0 TO GETATTR(0, 0) : SET 1 TO GETATTR(2, 0) : WAITKEY ]]")
+        with tempfile.TemporaryDirectory() as wd:
+            flags, scr = self.run_flags(src, wd)
+        std = cydc_zxv.STD_RGB
+        first = {scr[y][x] for y in range(8) for x in range(0, 12)}
+        self.assertIn(std[10], first)       # A, B: bright red
+        colours = {scr[y][x] for y in range(8) for x in range(256)}
+        self.assertIn(std[2], colours)      # C, D: red, beside them
+        self.assertIn(std[9], colours)      # E, F on bright blue
+        self.assertIn(std[15], colours)
+        self.assertEqual(flags[0], 0x42)    # ink 2 + bright
+        self.assertEqual(flags[1], 0x02)    # C, D: ink 2, no bright
+
+    def test_palette_and_fades(self):
+        """PALETTE changes a colour at once; FADEOUT n leaves the screen
+        black until FADEIN; FADEOUT of 4 values is still the Spectrum's."""
+        with tempfile.TemporaryDirectory() as wd:
+            _, scr = self.run_flags("[[ PAPER 0 : INK 3 : CLEAR ]]XXXX"
+                                    "[[ PALETTE 3, 255, 128, 0 : WAITKEY ]]", wd)
+            # 255, 128, 0 in RGB565 (the screen as the host runner shows it).
+            self.assertIn((255, 127, 0), {scr[y][x] for y in range(8) for x in range(32)})
+            _, scr = self.run_flags("[[ PAPER 7 : INK 2 : CLEAR ]]XXXX[[ FADEOUT 10 : "
+                                    "PALETTE 7, 0, 255, 0 : WAITKEY ]]", wd)
+            self.assertEqual({px for row in scr for px in row}, {(0, 0, 0)})
+            _, scr = self.run_flags("[[ PAPER 7 : INK 2 : CLEAR ]]XXXX[[ FADEOUT 10 : "
+                                    "PALETTE 7, 0, 255, 0 : FADEIN 5 : WAITKEY ]]", wd)
+            self.assertEqual(scr[100][100], (0, 255, 0))
+            self.assertIn(cydc_zxv.STD_RGB[2], {scr[y][x] for y in range(8) for x in range(32)})
+
+    def test_zxv_commands_elsewhere(self):
+        """PALETTE, FADEIN and FADEOUT of one value are of the zxv target."""
+        for cmd, name in (("PALETTE 1, 2, 3, 4", "PALETTE"), ("FADEIN 3", "FADEIN"),
+                          ("FADEOUT 3", "FADEOUT n")):
+            with tempfile.TemporaryDirectory() as wd:
+                src = Path(wd) / "t.cyd"
+                src.write_text(f"[[ {cmd} ]]", encoding="utf-8")
+                r = subprocess.run([sys.executable, str(CYDC), "48k", str(src), str(src), wd, "-n", "t"],
+                                   capture_output=True, text=True, timeout=300)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn(f"{name} only exists on the zxv target", r.stdout + r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

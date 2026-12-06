@@ -22,6 +22,8 @@ Banks:
     data    the DATA blob
     tN      music track N: the PT3 module as it is
     sfx     the BeepFx effects: [sfxData, 16 bits][the file assembled at 0]
+    nat     the native routines the program CALLs: their names, NUL
+            terminated, in the order of the indices in the CALL operands
     wyz     the WyzTracker bank as the engine builds it (player, instruments,
             compressed songs, at $C000): [count][addresses of WYZ_SYMBOLS]
             [the image from $C000]. The runtime has the player in C and works
@@ -381,6 +383,59 @@ def wyz_bank(image, sym_path):
     return head + bytes(image)
 
 
+# The native routines the runtime has in C (src/zxv/natives.c): the cores of
+# the libraries in lib/, by "library:routine". An ASM block says which
+# library it is with a "; zxv-native: <library>" line; CALL then goes to the
+# C routine of that name. Keep in step with natives.c.
+NATIVES = {
+    "math16_32": ["nat_add16", "nat_add32", "nat_sub16", "nat_sub32", "nat_cmp16", "nat_cmp32",
+                  "nat_shl16", "nat_shl32", "nat_shr16", "nat_shr32", "nat_mul32", "nat_mul1632",
+                  "nat_div32", "nat_print16", "nat_print32"],
+    "strings": ["nat_strClear", "nat_strLen", "nat_strPrint", "nat_strCopy", "nat_strCmp"],
+    "sprites": ["nat_sprdraw", "nat_sprxor", "nat_sprsave", "nat_sprrestore"],
+    "sprites_px": ["nat_sprdraw", "nat_sprxor", "nat_sprsave", "nat_sprrestore"],
+}
+NATIVE_BANK = 0xFD          # the bank byte of a CALL operand on zxv: a native
+
+
+def native_library(body):
+    """The library an ASM block says it is ("; zxv-native: <library>"), or None."""
+    import re
+    m = re.search(r";\s*zxv-native:\s*([A-Za-z0-9_]+)", body or "")
+    return m.group(1) if m else None
+
+
+def resolve_natives(codegen, chunks):
+    """Points every CALL of the bytecode to a native routine of the runtime:
+    the operand becomes [NATIVE_BANK, index lo, index hi]. Returns the "nat"
+    bank (the names, in index order), or None if there are no CALLs."""
+    if not codegen.extern_calls:
+        return None
+    names = []
+    index = {}
+    for (callable_name, chunk, pos) in codegen.extern_calls:
+        block = codegen.extern_exports.get(callable_name)
+        d = codegen.externs.get(block, {})
+        src = d.get("source", (None, None))
+        lib = native_library(src[1]) if src[0] == "inline" else None
+        if lib is None:
+            raise ZxvError(
+                f"CALL {callable_name}: the native routine (block {block}) is Z80 code; "
+                "on ZX-V only the routines of the libraries in lib/ exist"
+            )
+        if callable_name not in NATIVES.get(lib, []):
+            raise ZxvError(f"CALL {callable_name}: the runtime has no {lib}:{callable_name}")
+        key = f"{lib}:{callable_name}"
+        if key not in index:
+            index[key] = len(names)
+            names.append(key)
+        i = index[key]
+        chunks[chunk][pos] = NATIVE_BANK
+        chunks[chunk][pos + 1] = i & 0xFF
+        chunks[chunk][pos + 2] = i >> 8
+    return b"".join(n.encode("ascii") + b"\0" for n in names)
+
+
 def array_pool(codegen, chunks):
     """The initial pool of the relocated arrays: each [len-1][data] record
     copied from its chunk to its place in the pool."""
@@ -416,6 +471,7 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         if len(ch) > CHUNK_SIZE:
             raise ZxvError(f"block {i} is too big")
 
+    nat = resolve_natives(codegen, chunks)
     data = bytes(codegen.data_blob) if codegen.data_len > 0 else b""
     arr = array_pool(codegen, chunks) if codegen.arr_init_table else b""
 
@@ -443,6 +499,8 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         items.append(("data", data))
     for n, track in tracks:
         items.append((f"t{n}", bytes(track)))
+    if nat:
+        items.append(("nat", nat))
     if sfx:
         items.append(("sfx", sfx))
     if wyz:

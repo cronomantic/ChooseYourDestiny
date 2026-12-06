@@ -182,6 +182,8 @@ class CydcLexer(object):
         "RAMSAVE": "RAMSAVE",
         "SAVERESULT": "SAVERESULT",
         "FADEOUT": "FADEOUT",
+        "FADEIN": "FADEIN",
+        "PALETTE": "PALETTE",
         "FILLATTR": "FILLATTR",
         "PUTATTR": "PUTATTR",
         "ATTRVAL": "ATTRVAL",

@@ -43,6 +43,7 @@
   - [More conveniences: SELECT, ENUM, SWAP and literals](#more-conveniences-select-enum-swap-and-literals)
   - [Changing the character set](#changing-the-character-set)
   - [Native routines (IMPORT / CALL)](#native-routines-import--call)
+  - [Your adventure on ZX-V](#your-adventure-on-zx-v)
 
 ---
 
@@ -2759,7 +2760,7 @@ You write **only the body** of the routine (no `ORG`, no directives); the compil
     ret
 ```
 
-It works on all targets (48K, 128K, +3, esxdos, mld and mld128). There is a full, runnable example in `examples/import_demo`, and the detailed contract (ABI) reference in the manual, section **Native routines (IMPORT / CALL)**.
+It works on all the Spectrum targets (48K, 128K, +3, esxdos, mld and mld128); not on ZX-V, which has no Z80. There is a full, runnable example in `examples/import_demo`, and the detailed contract (ABI) reference in the manual, section **Native routines (IMPORT / CALL)**.
 
 ### Writing the assembly inline (`ASM … ENDASM`)
 
@@ -2782,3 +2783,46 @@ From there, a block can expose **several routines** that share code (`ASM lib EX
 
 All of this is explained in detail in the manual (section **Native routines**), and there is a complete example that brings it together in `examples/inline_asm`. The idea is to be able to write comfortable native "libraries" when the virtual machine falls short on speed.
 
+## Your adventure on ZX-V
+
+ZX-V is a 32-bit machine that understands the same scripts as the Spectrum. To
+take your adventure there you change nothing: compile it with the `zxv` target
+and copy the `.zxv` file to the card.
+
+```
+cydc zxv adventure.cyd SJASMPLUS_PATH OUTPUT_PATH
+```
+
+Pictures, music, effects, saved games and the libraries in `lib/` work the same.
+The only thing left out is your own Z80 assembly routines (`IMPORT` and `ASM`).
+
+The good part is what ZX-V adds. Text has no color clash any more: each letter
+keeps its colors even when it shares a cell with another one. And `INK` and
+`PAPER` go up to 15, so you can mix bright and normal colors wherever you like:
+
+```
+[[ PAPER 0 : INK 15 : CLEAR ]]Title in bright white.[[ NEWLINE
+INK 7 ]]And the text, in normal white, on the same line[[ INK 10 ]] and in bright red.[[
+WAITKEY ]]
+```
+
+With `PALETTE` you change any of the 16 colors to the one you want, giving its
+red, green and blue (0 to 255). Everything on screen in that color changes at
+once:
+
+```
+[[ PALETTE 1, 0, 40, 90     /* blue becomes navy blue */ ]]
+```
+
+And to change scenes in style, single-value `FADEOUT` fades the whole screen to
+black in the frames you say (50 per second); while it is black you can draw the
+next scene unseen, and `FADEIN` reveals it:
+
+```
+[[ FADEOUT 25 : CLEAR : PICTURE 3 : DISPLAY 3 : FADEIN 25 ]]
+```
+
+If you want twice the text per screen, compile with `--zxv-mode 1`: 64 columns
+and 48 rows. And instead of `.scr` files you can use `.png` pictures of up to 16
+colors, with no color clash. All the details are in the manual, section
+**ZX-V target**.

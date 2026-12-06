@@ -204,7 +204,8 @@ static int s_col, s_shift, s_cols, s_y, s_lines, s_row0, s_srows;
 typedef struct {
     uint32_t words[8];          /* the 8 lines as they are seen */
     uint8_t bits[8];
-    uint8_t attr, native;
+    attr_t attr;
+    uint8_t native;
 } spr_cell;
 
 static struct {

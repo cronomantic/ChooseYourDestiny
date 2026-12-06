@@ -83,7 +83,8 @@ EXEC_LOOP:
 - **El opcode se guarda multiplicado por 2.** Así el byte es directamente el
   desplazamiento de su entrada en `OPCODES`, una tabla de 128 entradas de 2 bytes
   alineada a página. Por eso caben 128 opcodes como máximo (`0x00`-`0x7F`), y hoy
-  están **todos ocupados**. El compilador lo hace en `_opcode_byte()`.
+  están **todos ocupados**. El compilador lo hace en `_opcode_byte()`. El bit 0
+  libre lo usa solo el target `zxv` para sus propios opcodes (§13.1).
 - **El acarreo llega a 0.** Hay rutinas que cuentan con ello (por ejemplo,
   `PRINT_A_BYTE` imprime sin ceros por delante solo con el acarreo a 0). Durante el desarrollo
   de la 1.7.0 un cambio rompió esta regla y los números salían con ceros
@@ -442,3 +443,17 @@ valor de arriba va a la derecha (`a b → r` saca `b` y luego `a`, y apila `r`).
 | `0x7E` | `PUSH_KEMPSTON` | | `→ v` | `KEMPSTON()`. |
 | `0x7F` | `EXTERN` | rutina (3), uso | `→ v` si uso 1 | `CALL` a una rutina nativa ([EXPANSION_ABI.md](EXPANSION_ABI.md)). |
 <!-- OPCODES:END -->
+
+### 13.1 Opcodes solo de ZX-V (bytes impares)
+
+En el target `zxv` (runtime en C, [ZXV_TARGET_DESIGN.md](ZXV_TARGET_DESIGN.md)
+§11) el bit 0 del byte, que el Z80 nunca usa, abre una segunda tabla: el byte es
+`número * 2 + 1`. El compilador solo los emite para `zxv`
+(`CydcCodegen.ZXV_OPCODES`) y da error al compilar para los demás targets; el
+runtime los despacha en `zxv_op()` (`src/zxv/vm.c`).
+
+| Código | Byte | Opcode | Pila | Qué hace |
+| --- | --- | --- | --- | --- |
+| `0x00` | `0x01` | `POP_PALETTE` | `n r g b →` | `PALETTE`: el color n (0-15) de la paleta, en RGB565. |
+| `0x01` | `0x03` | `POP_FADEOUT_PAL` | `frames →` | `FADEOUT` de un valor: la paleta a negro y espera. |
+| `0x02` | `0x05` | `POP_FADEIN` | `frames →` | `FADEIN`: de negro a la paleta y espera. |

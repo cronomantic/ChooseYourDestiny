@@ -127,6 +127,32 @@ static void op_goto(void)
 }
 
 /* GOSUB_RET_HL: frame [chunk, hi, lo] with the return address `ret`. */
+/*
+ * The opcodes of ZX-V alone: the odd bytes. The bytecode keeps every opcode
+ * times 2 (the Z80 indexes its jump table with it), so bit 0 is free; the
+ * compiler only emits an odd byte for the zxv target (cydc_codegen,
+ * ZXV_OPCODES).
+ */
+enum {
+    XOP_POP_PALETTE = 0x00,     /* n, r, g, b */
+    XOP_POP_FADEOUT = 0x01,     /* frames: table 0 to black */
+    XOP_POP_FADEIN = 0x02,      /* frames: back to its colours */
+};
+
+static void zxv_op(int op)
+{
+    switch (op) {
+    case XOP_POP_PALETTE: {
+        int bl = pop(), g = pop(), r = pop(), n = pop();
+        scr_palette(n, (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (bl >> 3)));
+        break;
+    }
+    case XOP_POP_FADEOUT: scr_palette_fade(0, pop()); break;
+    case XOP_POP_FADEIN: scr_palette_fade(1, pop()); break;
+    default: sys_error(6);
+    }
+}
+
 static void push_frame(int chunk, uint32_t ret)
 {
     if (s_sp < 64 + 3)
@@ -382,7 +408,12 @@ void vm_run(void)
     s_pc = 0;
 
     for (;;) {
-        int op = fetch() >> 1;
+        int byte = fetch();
+        if (byte & 1) {
+            zxv_op(byte >> 1);
+            continue;
+        }
+        int op = byte >> 1;
         int a, b, c, d, e;
         switch (op) {
         case OP_END:

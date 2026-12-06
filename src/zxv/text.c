@@ -8,7 +8,7 @@
 #include "cyd.h"
 
 cyd_win W;
-uint8_t ATTR_P = 0x38, ATTR_T = 0x38;
+attr_t ATTR_P = 0x38, ATTR_T = 0x38;
 
 uint8_t g_num_options, g_selected_option, g_selected_option_value;
 uint8_t g_incr_x_option, g_incr_y_option = 1, g_default_option;
@@ -22,36 +22,36 @@ uint8_t g_curr_window;
 cyd_option g_options[MAXIMUM_OPTIONS];
 
 static int s_max_x_backspace;
-static struct { cyd_win w; uint8_t attr; } s_windows[MAXWINDOWS];
+static struct { cyd_win w; attr_t attr; } s_windows[MAXWINDOWS];
 
 /* ---------------------------------------------------------- colours -- */
 
-void ink(int a, uint8_t *attr)
+/* INK and PAPER 0-7 as on the Spectrum (with BRIGHT); 8-15, colours of
+ * their own for each pixel (the Z80 engine ignores 8, the rest of its
+ * transparency, and takes the others AND 7). */
+void ink(int a, attr_t *attr)
 {
-    if (a == 8)             /* transparency: vestigial in the Z80 engine */
-        return;
-    *attr = (uint8_t)((*attr & 0xF8) | (a & 7));
+    *attr = (attr_t)((*attr & ~(0x07 | ATTR_INK_HI)) | (a & 7) | ((a & 8) ? ATTR_INK_HI : 0));
 }
 
-void paper(int a, uint8_t *attr)
+void paper(int a, attr_t *attr)
+{
+    *attr = (attr_t)((*attr & ~(0x38 | ATTR_PAPER_HI)) | ((a & 7) << 3)
+                     | ((a & 8) ? ATTR_PAPER_HI : 0));
+}
+
+void bright(int a, attr_t *attr)
 {
     if (a == 8)
         return;
-    *attr = (uint8_t)((*attr & 0xC7) | ((a & 7) << 3));
+    *attr = (attr_t)((*attr & ~0x40) | (a ? 0x40 : 0));
 }
 
-void bright(int a, uint8_t *attr)
+void flash(int a, attr_t *attr)
 {
     if (a == 8)
         return;
-    *attr = (uint8_t)((*attr & 0xBF) | (a ? 0x40 : 0));
-}
-
-void flash(int a, uint8_t *attr)
-{
-    if (a == 8)
-        return;
-    *attr = (uint8_t)((*attr & 0x7F) | (a ? 0x80 : 0));
+    *attr = (attr_t)((*attr & ~0x80) | (a ? 0x80 : 0));
 }
 
 void border(int a)

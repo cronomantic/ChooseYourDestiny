@@ -1753,3 +1753,12 @@ msgstr "El resto del intérprete, por sí solo, ya no cabe en {model}."
 
 msgid "With -trim, the code of the commands the game does not use is left out."
 msgstr "Con -trim se quita el código de los comandos que el juego no usa."
+
+msgid "{command} only exists on the zxv target (ZX-V)."
+msgstr "{command} solo existe en el target zxv (ZX-V)."
+
+msgid "ERROR: {command} only exists on the zxv target (ZX-V)."
+msgstr "ERROR: {command} solo existe en el target zxv (ZX-V)."
+
+msgid "{loc}: Syntax error on PALETTE command: it takes four values (colour, red, green, blue)."
+msgstr "{loc}: Error de sintaxis en el comando PALETTE: lleva cuatro valores (color, rojo, verde y azul)."

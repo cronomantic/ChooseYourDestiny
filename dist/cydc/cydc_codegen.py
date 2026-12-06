@@ -157,8 +157,19 @@ class CydcCodegen(object):
         "EXTERN": 0x7F,
     }
 
+    # The opcodes of the zxv target alone (ZX-V): stored as odd bytes, the
+    # number times 2 plus 1. Every other opcode is stored times 2, so bit 0
+    # is free (src/zxv/vm.c, zxv_op). Name in the script for the errors.
+    ZXV_OPCODES = {
+        "POP_PALETTE": (0x00, "PALETTE"),
+        "POP_FADEOUT_PAL": (0x01, "FADEOUT n"),
+        "POP_FADEIN": (0x02, "FADEIN"),
+    }
+
     def __init__(self, gettext):
         self._ = gettext.gettext
+        # The target (cydc.py's model): the zxv opcodes only compile for "zxv".
+        self.target = None
         self.symbols = {}
         self.array_lengths = {}
         # Immutable DATA stream (DATA/READ/RESTORE/DATAEND): the concatenated
@@ -1656,9 +1667,17 @@ class CydcCodegen(object):
                     self._fail(self._("ERROR: Array {q} declared two times!").format(q=q))
             else:
                 # transform to byte representation
-                if opcode not in self.opcodes:
+                if opcode in self.ZXV_OPCODES:
+                    number, command = self.ZXV_OPCODES[opcode]
+                    if self.target != "zxv":
+                        self._fail(self._(
+                            "ERROR: {command} only exists on the zxv target (ZX-V)."
+                        ).format(command=command))
+                    q = number * 2 + 1
+                elif opcode not in self.opcodes:
                     self._fail(self._("ERROR: Invalid opcode {opcode}!").format(opcode=opcode))
-                q = self._opcode_byte(opcode)
+                else:
+                    q = self._opcode_byte(opcode)
                 if opcode == "TEXT":
                     p = t[1]  # Get text
                     placed = False

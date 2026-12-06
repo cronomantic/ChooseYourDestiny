@@ -275,6 +275,9 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - [x] **Libreria `lib/`**: propuesta, nucleos nativos en C dentro del runtime,
       resueltos por nombre de `EXPORTS`, sin tocar las librerias (§5.3).
       Aprobado por Sergio.
+- [x] **Fase 5** (Sergio, 6 dic 2026): opcodes propios de ZX-V en los bytes
+      impares (§11.1); `INK`/`PAPER` 0-15 con el mismo comando (§11.2);
+      `PALETTE n, r, g, b` y `FADEOUT n`/`FADEIN n` por paleta (§11.3).
 
 ## 10. Estado de la implementacion
 
@@ -442,3 +445,81 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - **Arnes de ZEsarUX y sesiones en paralelo**: usa el puerto 10000 fijo; dos
   sesiones a la vez se pisan (se lee el programa de la otra). El script de
   comparacion de este trabajo usa el 10077.
+
+## 11. Fase 5: modo nativo (hecho, 6 dic 2026)
+
+Lo que el guion puede pedir solo en ZX-V (§5.5), con el front-end
+consciente del target de MULTITARGET §9 (una gramatica, validacion por
+target).
+
+### 11.1 Opcodes: los bytes impares
+
+Los 128 opcodes estan ocupados, pero el bytecode guarda cada uno
+multiplicado por 2 (el Z80 indexa asi su tabla de saltos): el bit 0 del byte
+siempre es 0. En ZX-V los bytes impares son una **segunda tabla de 128
+opcodes, solo de este target**. El Spectrum no cambia en nada; el codegen
+solo emite un byte impar si el target es `zxv`, y la validacion rechaza
+esos comandos en los demas targets con un error claro.
+
+### 11.2 Color por pixel: `INK`/`PAPER` 0-15
+
+- En `zxv`, `INK` y `PAPER` aceptan 0-15: 8-15 son los colores brillantes
+  (o los que diga la paleta), y cada pixel lleva el suyo: tinta y papel de
+  brillo distinto en la misma celda, sin *color clash*. 0-7 hacen lo de
+  siempre, con `BRIGHT` y `FLASH`.
+- Mismo opcode que hoy: el Spectrum se queda en 0-7 (el manual no documenta
+  mas). Hoy `INK 8` no hace nada en el motor (resto de la transparencia);
+  en `zxv` pasaria a ser el negro brillante.
+- Por dentro, el atributo de la sombra pasa a 16 bits (tinta, papel, flash);
+  `GETATTR` sigue dando el byte del Spectrum (tinta y papel AND 7, brillo si
+  alguno es 8-15).
+
+### 11.3 Paleta y fundidos
+
+- **`PALETTE n, r, g, b`**: el color n (0-15) de la tabla 0, componentes
+  0-255 (se guardan en RGB565, 65.536 colores). Afecta a toda la pantalla al
+  momento, texto incluido.
+- **`FADEOUT frames`** (un operando, la forma CPC de MULTITARGET §9.2): toda
+  la pantalla a negro por la paleta en `frames` frames; espera a acabar. La
+  forma de 4 operandos sigue siendo el fundido por atributos del Spectrum.
+- **`FADEIN frames`**: de negro a la paleta actual. Con la biblioteca
+  `zxv_fade` del SDK.
+
+### 11.4 Lo que se queda para despues
+
+- **Modo 1** sigue eligiendose al compilar (`--zxv-mode 1`, y una clave del
+  fichero de proyecto); un comando para cambiarlo en marcha, si hiciera falta.
+- **Muestras** (`.wav`), **AYFX**, segundo AY y **doble pagina**: fase 6.
+- **Proyecto con target `zxv`** (`cyd_project.ini`, `make_adventure`, la GUI):
+  el target y `--zxv-mode` desde el fichero de proyecto necesitan que
+  `make_adventure` sepa construir y lanzar un `.zxv`. Pendiente.
+- **`BORDER` 8-15**: sigue en 0-7, como en el Spectrum.
+
+### 11.5 Como quedo
+
+- **Compilador**: `PALETTE` y `FADEIN` son palabras nuevas del lexer;
+  `FADEOUT varexpression` convive con la forma de cuatro constantes. Las tres
+  emiten `POP_PALETTE`, `POP_FADEOUT_PAL` y `POP_FADEIN`, que estan en
+  `CydcCodegen.ZXV_OPCODES` (bytes `0x01`, `0x03`, `0x05`). Para otro target,
+  error justo despues del analisis (tambien con `--check`), con el fichero y
+  la linea; el codegen lo vuelve a comprobar.
+- **Runtime**: `zxv_op()` en `vm.c` despacha los bytes impares. El atributo
+  pasa a `attr_t` de 16 bits: el byte del Spectrum mas `ATTR_INK_HI` y
+  `ATTR_PAPER_HI` (tinta o papel 8-15). Asi los comandos de atributos del
+  Spectrum siguen igual: `PUTATTR` con mascara quita el 8-15 de lo que cambia,
+  el `FADEOUT` de cuatro valores baja los 3 bits bajos y `GETATTR` da el byte
+  del Spectrum (8-15 cuentan como brillo).
+- **Paleta** (`screen.c`): `s_user` (la de la aventura: la de siempre mas sus
+  `PALETTE`), `s_pal` (la que debe verse: la de la aventura o la de la ultima
+  PNG con paleta) y `s_faded`. Tras `FADEOUT n` la tabla se queda en negro
+  aunque cambie `s_pal`, y `FADEIN` funde hacia `s_pal`. Un paso por tick de
+  50 Hz, mezclando cada componente RGB565. No se usa `zxv_fade` del SDK: el
+  arnes del PC no tiene sus registros.
+- **Verificado**: en el arnes (pruebas `test_ink_paper_0_15`,
+  `test_palette_and_fades`, `test_zxv_commands_elsewhere`) y en el emulador de
+  ZX-V (rojo brillante y normal en la misma fila, el naranja de `PALETTE`, el
+  fundido paso a paso: azul 119 -> 16 -> 0 y negro hasta `FADEIN`).
+- **Documentado**: manual (seccion *Target ZX-V* y los tres comandos, en los
+  dos idiomas), tutorial (capitulo *Tu aventura en ZX-V*), `VM.md` §13.1 y el
+  resaltador (en *Unreleased* de su CHANGELOG, rama local `zxv` del submodulo: menciona
+  `zxv`, no subir hasta que ZX-V sea publico).

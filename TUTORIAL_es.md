@@ -43,6 +43,7 @@
   - [Más comodidades: SELECT, ENUM, SWAP y literales](#más-comodidades-select-enum-swap-y-literales)
   - [Alterar el juego de caracteres](#alterar-el-juego-de-caracteres)
   - [Rutinas nativas (IMPORT / CALL)](#rutinas-nativas-import--call)
+  - [Tu aventura en ZX-V](#tu-aventura-en-zx-v)
 
 ---
 
@@ -2757,7 +2758,7 @@ Tú escribes **solo el cuerpo** de la rutina (sin `ORG` ni directivas); el compi
     ret
 ```
 
-Funciona en todos los objetivos (48K, 128K, +3, esxdos, mld y mld128). Tienes un ejemplo completo y ejecutable en `examples/import_demo`, y la referencia detallada del contrato (ABI) en el manual, sección **Rutinas nativas (IMPORT / CALL)**.
+Funciona en todos los objetivos del Spectrum (48K, 128K, +3, esxdos, mld y mld128); en ZX-V no, porque no tiene Z80. Tienes un ejemplo completo y ejecutable en `examples/import_demo`, y la referencia detallada del contrato (ABI) en el manual, sección **Rutinas nativas (IMPORT / CALL)**.
 
 ### Escribir el ensamblador en el propio guion (`ASM … ENDASM`)
 
@@ -2779,3 +2780,47 @@ Es la misma ABI que con `IMPORT` (entra con `DE = FLAGS`, termina en `RET`): `AS
 A partir de ahí, un bloque puede exponer **varias rutinas** que comparten código (`ASM lib EXPORTS a, b`), tus rutinas pueden **leer los arrays** del guion por nombre (`ARR_<nombre>`, con servicios que hacen la paginación por ti en 128K/+3), y una rutina puede **llamar a otra de otro bloque** con `CYD_CALL` declarándola en `USES`. Además, una rutina que nadie llama no ocupa memoria: se descarta sola.
 
 Todo esto está explicado con detalle en el manual (sección **Rutinas nativas**), y hay un ejemplo completo que lo reúne en `examples/inline_asm`. La idea es poder escribir "librerías" nativas cómodas cuando la máquina virtual se queda corta en velocidad.
+
+## Tu aventura en ZX-V
+
+ZX-V es una máquina de 32 bits que entiende los mismos guiones que el Spectrum.
+Para llevar tu aventura no cambias nada: compílala con el target `zxv` y copia
+el `.zxv` a la tarjeta.
+
+```
+cydc zxv aventura.cyd SJASMPLUS_PATH OUTPUT_PATH
+```
+
+Las imágenes, la música, los efectos, las partidas guardadas y las librerías de
+`lib/` funcionan igual. Lo único que se queda fuera son tus rutinas en ensamblador
+Z80 (`IMPORT` y `ASM`).
+
+Lo bueno es lo que ZX-V añade. El texto ya no tiene *color clash*: cada letra
+lleva sus colores aunque comparta celda con otra. Y `INK` y `PAPER` llegan hasta
+el 15, de modo que puedes mezclar colores brillantes y normales donde quieras:
+
+```
+[[ PAPER 0 : INK 15 : CLEAR ]]Título en blanco brillante.[[ NEWLINE
+INK 7 ]]Y el texto, en blanco normal, en la misma línea[[ INK 10 ]] y en rojo vivo.[[
+WAITKEY ]]
+```
+
+Con `PALETTE` cambias cualquiera de los 16 colores por el que quieras, dando su
+rojo, verde y azul (de 0 a 255). Todo lo que haya en pantalla con ese color cambia
+al momento:
+
+```
+[[ PALETTE 1, 0, 40, 90     /* el azul pasa a ser azul marino */ ]]
+```
+
+Y para cambiar de escena con estilo, `FADEOUT` con un solo valor funde toda la
+pantalla a negro en los frames que digas (50 por segundo); mientras está en negro
+puedes dibujar la escena siguiente sin que se vea, y `FADEIN` la descubre:
+
+```
+[[ FADEOUT 25 : CLEAR : PICTURE 3 : DISPLAY 3 : FADEIN 25 ]]
+```
+
+Si quieres el doble de texto por pantalla, compila con `--zxv-mode 1`: 64 columnas
+y 48 filas. Y en vez de `.scr` puedes poner imágenes `.png` de hasta 16 colores,
+sin *color clash*. Todos los detalles están en el manual, sección **Target ZX-V**.

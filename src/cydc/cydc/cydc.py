@@ -829,6 +829,18 @@ def main():
     CydcCodegen(gettext).check_text_words(code)
     print(_("Code parsing completed ({tmp_timer})").format(tmp_timer=tmp_timer))
 
+    # The commands of the zxv target alone (ZX-V): an error on the others, here
+    # already (and with --check), not when the bytecode is laid out.
+    if args.model != "zxv":
+        wrong = [t for t in code if isinstance(t, tuple) and t and t[0] in CydcCodegen.ZXV_OPCODES]
+        for t in wrong:
+            loc = getattr(t, "loc", None)
+            msg = _("{command} only exists on the zxv target (ZX-V).").format(
+                command=CydcCodegen.ZXV_OPCODES[t[0]][1])
+            emit_error("PARSER", f"{loc}: {msg}" if loc else msg)
+        if wrong:
+            sys.exit(1)
+
     if not args.no_warn_unused:
         # Symbols of the library folders don't warn, even inside the project.
         for w in parser.unused_symbol_warnings(project_root, exclude_dirs=lib_paths):
@@ -847,6 +859,7 @@ def main():
             for s in code
         ]
         codegen = CydcCodegen(gettext)
+        codegen.target = args.model
         codegen.import_base_dir = os.path.dirname(os.path.abspath(args.input))
         codegen.import_paths = [os.path.abspath(d) for d in args.import_path]
         codegen.set_bank_offset_list([0xC000])
@@ -1093,6 +1106,7 @@ def main():
     ######################################################################
 
     codegen = CydcCodegen(gettext)
+    codegen.target = args.model
     codegen.import_base_dir = os.path.dirname(os.path.abspath(args.input))
     codegen.import_paths = [os.path.abspath(d) for d in args.import_path]
     codegen.eliminate_dead_code = args.dead_code_elimination

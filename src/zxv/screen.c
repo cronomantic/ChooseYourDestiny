@@ -26,7 +26,7 @@
 int SCR_W = 256, SCR_H = 192, SCR_COLS = 32, SCR_ROWS = 24;
 
 static uint8_t s_bits[384 * 64];    /* 1 bpp shadow, SCR_H rows of SCR_COLS */
-static uint8_t s_attr[48 * 64];     /* attribute per cell */
+static attr_t s_attr[48 * 64];      /* attribute per cell */
 static uint8_t s_native[48 * 64];   /* 1: the cell came from a native picture */
 
 #define VRAM1       ((uint8_t *)(uintptr_t)ZXV_VRAM1_BASE)
@@ -128,17 +128,19 @@ void scr_border(int c)
     REG8(ZXV_V_BORDER) = (uint8_t)c;
 }
 
-static inline int attr_ink(uint8_t a)
+/* The colour index (0-15) of ink and paper: bright as on the Spectrum, or
+ * 8-15 of their own (ATTR_INK_HI / ATTR_PAPER_HI). */
+static inline int attr_ink(attr_t a)
 {
-    int i = (a & 7) | ((a >> 3) & 8);
-    int p = ((a >> 3) & 7) | ((a >> 3) & 8);
+    int i = (a & 7) | ((a & (0x40 | ATTR_INK_HI)) ? 8 : 0);
+    int p = ((a >> 3) & 7) | ((a & (0x40 | ATTR_PAPER_HI)) ? 8 : 0);
     return ((a & 0x80) && s_flash_phase) ? p : i;
 }
 
-static inline int attr_paper(uint8_t a)
+static inline int attr_paper(attr_t a)
 {
-    int i = (a & 7) | ((a >> 3) & 8);
-    int p = ((a >> 3) & 7) | ((a >> 3) & 8);
+    int i = (a & 7) | ((a & (0x40 | ATTR_INK_HI)) ? 8 : 0);
+    int p = ((a >> 3) & 7) | ((a & (0x40 | ATTR_PAPER_HI)) ? 8 : 0);
     return ((a & 0x80) && s_flash_phase) ? i : p;
 }
 
@@ -149,7 +151,7 @@ static inline uint32_t colour_word(int c)
 
 /* Write a shadow byte (8 pixels at column cx, pixel row py): the bits of
  * `keep` stay as they were, the rest take `bits`, in the colours of attr. */
-void scr_put_byte(int cx, int py, uint8_t bits, uint8_t keep, uint8_t attr)
+void scr_put_byte(int cx, int py, uint8_t bits, uint8_t keep, attr_t attr)
 {
     if (cx < 0 || cx >= SCR_COLS || py < 0 || py >= SCR_H)
         return;
@@ -165,7 +167,7 @@ static void recolour_cell(int cx, int cy)
 {
     if (s_native[cy * SCR_COLS + cx])
         return;
-    uint8_t a = s_attr[cy * SCR_COLS + cx];
+    attr_t a = s_attr[cy * SCR_COLS + cx];
     uint32_t ink = colour_word(attr_ink(a)), pap = colour_word(attr_paper(a));
     int i = cy * 8 * SCR_COLS + cx;
     for (int r = 0; r < 8; r++, i += SCR_COLS) {
@@ -174,7 +176,7 @@ static void recolour_cell(int cx, int cy)
     }
 }
 
-void scr_put_8x8(int cx, int cy, const uint8_t *glyph, uint8_t attr)
+void scr_put_8x8(int cx, int cy, const uint8_t *glyph, attr_t attr)
 {
     if (cx < 0 || cx >= SCR_COLS || cy < 0 || cy >= SCR_ROWS)
         return;
@@ -185,19 +187,21 @@ void scr_put_8x8(int cx, int cy, const uint8_t *glyph, uint8_t attr)
         scr_put_byte(cx, cy * 8 + r, glyph[r], 0, attr);
 }
 
-void scr_set_attr(int cx, int cy, uint8_t attr)
+void scr_set_attr(int cx, int cy, attr_t attr)
 {
     if (cx < 0 || cx >= SCR_COLS || cy < 0 || cy >= SCR_ROWS)
         return;
     s_attr[cy * SCR_COLS + cx] = attr;
 }
 
+/* GETATTR: the Spectrum's byte; ink or paper 8-15 count as BRIGHT. */
 uint8_t scr_get_attr(int cx, int cy)
 {
-    return s_attr[cy * SCR_COLS + cx];
+    attr_t a = s_attr[cy * SCR_COLS + cx];
+    return (uint8_t)((a & 0xFF) | ((a & (ATTR_INK_HI | ATTR_PAPER_HI)) ? 0x40 : 0));
 }
 
-void scr_clear_rect(int cx, int cy, int w, int h, uint8_t attr)
+void scr_clear_rect(int cx, int cy, int w, int h, attr_t attr)
 {
     uint32_t pap = colour_word(attr_paper(attr));
     vram_guard();
@@ -257,8 +261,14 @@ void scr_fill_attr(int cx, int cy, int w, int h, uint8_t attr)
 
 void scr_put_attr(int cx, int cy, uint8_t attr, uint8_t mask)
 {
-    uint8_t *p = &s_attr[cy * SCR_COLS + cx];
-    *p = (uint8_t)((*p & ~mask) | (attr & mask));
+    /* The Spectrum's byte under the mask; a new ink or paper drops its 8-15. */
+    attr_t *p = &s_attr[cy * SCR_COLS + cx];
+    attr_t hi = *p & (ATTR_INK_HI | ATTR_PAPER_HI);
+    if (mask & 0x07)
+        hi &= ~ATTR_INK_HI;
+    if (mask & 0x38)
+        hi &= ~ATTR_PAPER_HI;
+    *p = (attr_t)((*p & 0xFF & ~mask) | (attr & mask) | hi);
     vram_guard();
     recolour_cell(cx, cy);
 }
@@ -271,11 +281,11 @@ void scr_fade_step(int cx, int cy, int w, int h)
         for (int x = cx; x < cx + w; x++) {
             if (s_native[y * SCR_COLS + x])
                 continue;
-            uint8_t *p = &s_attr[y * SCR_COLS + x];
-            uint8_t c = *p, d = 0;
+            attr_t *p = &s_attr[y * SCR_COLS + x];
+            attr_t c = *p, d = 0;
             if (c & 0x07) d |= 0x01;
             if (c & 0x38) d |= 0x08;
-            *p = (uint8_t)(c - d);
+            *p = (attr_t)(c - d);
             recolour_cell(x, y);
         }
 }
@@ -304,17 +314,82 @@ void scr_flash_update(void)
 
 /* ----------------------------------------------------------- pictures -- */
 
-static void set_palette(const uint16_t *pal)
+/*
+ * The colours of table 0. s_pal is what the screen should show: the
+ * adventure's own (s_user, the standard ones changed by PALETTE) or those of
+ * the last native picture DISPLAYed with a palette. After FADEOUT of one
+ * operand the table stays black (s_faded) until FADEIN, whatever changes.
+ */
+static uint16_t s_user[16] = {
+    0x0000, 0x001B, 0xD800, 0xD81B, 0x06C0, 0x06DB, 0xDEC0, 0xDEDB,
+    0x0000, 0x001F, 0xF800, 0xF81F, 0x07E0, 0x07FF, 0xFFE0, 0xFFFF,
+};
+static uint16_t s_pal[16] = {
+    0x0000, 0x001B, 0xD800, 0xD81B, 0x06C0, 0x06DB, 0xDEC0, 0xDEDB,
+    0x0000, 0x001F, 0xF800, 0xF81F, 0x07E0, 0x07FF, 0xFFE0, 0xFFFF,
+};
+static int s_faded;
+
+static void write_palette(const uint16_t *pal)
 {
     volatile uint16_t *p = (volatile uint16_t *)(uintptr_t)ZXV_PALETTE(0);
     for (int i = 0; i < 16; i++)
         p[i] = pal[i];
 }
 
-static const uint16_t STD_PALETTE[16] = {
-    0x0000, 0x001B, 0xD800, 0xD81B, 0x06C0, 0x06DB, 0xDEC0, 0xDEDB,
-    0x0000, 0x001F, 0xF800, 0xF81F, 0x07E0, 0x07FF, 0xFFE0, 0xFFFF,
-};
+static void set_palette(const uint16_t *pal)
+{
+    for (int i = 0; i < 16; i++)
+        s_pal[i] = pal[i];
+    if (!s_faded)
+        write_palette(s_pal);
+}
+
+/* PALETTE n, r, g, b: a colour of the adventure, on screen at once. */
+void scr_palette(int n, uint16_t rgb565)
+{
+    n &= 15;
+    s_user[n] = rgb565;
+    s_pal[n] = rgb565;
+    if (!s_faded)
+        write_palette(s_pal);
+}
+
+/* a + (b - a) * k / n in each component of RGB565, rounded. */
+static uint16_t mix565(uint16_t a, uint16_t b, int k, int n)
+{
+    static const int SHIFT[3] = { 11, 5, 0 }, MASK[3] = { 31, 63, 31 };
+    uint16_t r = 0;
+    for (int c = 0; c < 3; c++) {
+        int x = (a >> SHIFT[c]) & MASK[c], y = (b >> SHIFT[c]) & MASK[c];
+        int d = (y - x) * k;
+        int v = x + (d >= 0 ? (d + n / 2) / n : -((-d + n / 2) / n));
+        r |= (uint16_t)(v << SHIFT[c]);
+    }
+    return r;
+}
+
+/* FADEOUT frames (in = 0): table 0 to black; FADEIN frames (in = 1): from
+ * black to the colours it should have. One step a frame (50 Hz); waits for
+ * the end, as the Spectrum's FADEOUT. */
+void scr_palette_fade(int in, int frames)
+{
+    static const uint16_t BLACK[16];
+    uint16_t now[16];
+    if (in && !s_faded)
+        return;
+    if (!in && s_faded)
+        return;
+    const uint16_t *from = in ? BLACK : s_pal, *to = in ? s_pal : BLACK;
+    for (int k = 1; k <= frames; k++) {
+        for (int i = 0; i < 16; i++)
+            now[i] = mix565(from[i], to[i], k, frames);
+        halt();
+        write_palette(now);
+    }
+    s_faded = !in;
+    write_palette(to);
+}
 
 /* PICTURE of a native picture (a PNG), first half: its header; clears the
  * store and says where its data goes and how much room it has. */
@@ -396,7 +471,8 @@ int scr_img_csc(const uint8_t *csc, uint32_t len)
 }
 
 /* The colours of a native picture: its own palette, or back to those of
- * always if another picture had changed them. */
+ * the adventure (the standard ones and its PALETTE) if another picture had
+ * changed them. */
 static void native_palette(void)
 {
     if (s_img_kind != IMG_NATIVE)
@@ -405,7 +481,7 @@ static void native_palette(void)
         set_palette(s_img_palette);
         s_custom_palette = 1;
     } else if (s_custom_palette) {
-        set_palette(STD_PALETTE);
+        set_palette(s_user);
         s_custom_palette = 0;
     }
 }
@@ -513,7 +589,7 @@ void scr_attr_set(int cx, int cy, uint8_t a)
 
 /* What sprSave keeps of a cell row, to put it back exactly: the 8 lines of
  * pixels as they are seen (4 bpp), their bits, the attribute and the flag. */
-void scr_cell_save(int cx, int cy, uint32_t *words, uint8_t *bits, uint8_t *attr, uint8_t *native)
+void scr_cell_save(int cx, int cy, uint32_t *words, uint8_t *bits, attr_t *attr, uint8_t *native)
 {
     int i = cy * 8 * SCR_COLS + cx;
     for (int r = 0; r < 8; r++, i += SCR_COLS) {
@@ -524,7 +600,7 @@ void scr_cell_save(int cx, int cy, uint32_t *words, uint8_t *bits, uint8_t *attr
     *native = s_native[cy * SCR_COLS + cx];
 }
 
-void scr_cell_restore(int cx, int cy, const uint32_t *words, const uint8_t *bits, uint8_t attr,
+void scr_cell_restore(int cx, int cy, const uint32_t *words, const uint8_t *bits, attr_t attr,
                       uint8_t native)
 {
     int i = cy * 8 * SCR_COLS + cx;

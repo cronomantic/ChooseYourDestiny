@@ -1619,6 +1619,34 @@ class CydcParser(object):
             else:
                 p[0] = None
 
+    def p_statement_fadeout_palette(self, p):
+        "statement : FADEOUT varexpression"
+        # ZX-V: the whole screen to black by the palette in n frames.
+        p[0] = (p[2] if isinstance(p[2], list) else [p[2]]) + [("POP_FADEOUT_PAL",)]
+
+    def p_statement_fadein(self, p):
+        "statement : FADEIN varexpression"
+        # ZX-V: from black back to the palette in n frames.
+        p[0] = (p[2] if isinstance(p[2], list) else [p[2]]) + [("POP_FADEIN",)]
+
+    def p_statement_palette(self, p):
+        "statement : PALETTE varexpression COMMA varexpression COMMA varexpression COMMA varexpression"
+        # ZX-V: colour n (0-15) of the palette as r, g, b (0-255 each).
+        p[0] = []
+        for e in (p[2], p[4], p[6], p[8]):
+            p[0] += e if isinstance(e, list) else [e]
+        p[0].append(("POP_PALETTE",))
+
+    def p_statement_palette_error(self, p):
+        """
+        statement : PALETTE error
+                | PALETTE
+        """
+        loc = self._format_error_location(p.lineno(1))
+        self.errors.append(self._(
+            "{loc}: Syntax error on PALETTE command: it takes four values (colour, red, green, blue)."
+        ).format(loc=loc))
+
     def p_statement_margins(self, p):
         "statement : MARGINS constexpression COMMA constexpression COMMA constexpression COMMA constexpression"
         if len(p) == 9:
