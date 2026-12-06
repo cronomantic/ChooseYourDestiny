@@ -192,14 +192,16 @@ void clear_line(void)
     scr_clear_rect(x, W.pos_y, w, 1, ATTR_P);
 }
 
-/* UPDATE_OPTIONS_POS. As in the Z80 code, the lower bound it checks the
- * options' row against is MIN_X (in pixels), not MIN_Y. */
+/* UPDATE_OPTIONS_POS: after a scroll, every option one row up; error 8 if
+ * one leaves the window (row < MIN_Y) or the screen. Stops at the first one
+ * that fails, the rest not moved. (The 1.7.1 fix: before, it compared the
+ * row with MIN_X, in pixels.) */
 static void update_options_pos(void)
 {
     for (int i = 0; i < g_num_options; i++) {
         g_options[i].y--;
         int a = g_options[i].y;
-        if (a < 0 || a >= SCR_ROWS || a < (W.min_x & 0xFF))
+        if (a < 0 || a >= SCR_ROWS || a < W.min_y)
             sys_error(8);
     }
 }

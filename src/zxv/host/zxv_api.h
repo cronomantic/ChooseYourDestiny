@@ -52,6 +52,7 @@ int zxv_file_write(int f, const void *buf, uint32_t n);
 int zxv_file_close(int f);
 
 void zxv_beeper_event_at(uint32_t t_us, int level);
+void zxv_ay_event(uint32_t t_us, int reg, int val);
 
 uint32_t zxv_time_us(void);
 void zxv_set_frame_hook(void (*fn)(void));

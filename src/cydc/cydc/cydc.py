@@ -1078,6 +1078,8 @@ def main():
             tracks=wyz_tracks,
             instruments=wyz_instruments,
             verbose=(verbose >= 1),
+            # zxv: the C player needs the addresses of its tables and variables
+            sym=os.path.join(args.output_path, "wyz.sym") if model == "zxv" else None,
         )
         if not res:
             sys.exit(_("ERROR: Invalid WyzTracker code generation."))
@@ -1106,6 +1108,8 @@ def main():
             sfx=sfx,
             loading_scr=loading_scr,
             use_wyz_tracker=args.use_wyz_tracker,
+            wyz_player_bin=wyz_player_bin,
+            wyz_tracks=wyz_tracks,
             force_slice_texts=force_slice_texts,
             final_output=final_output,
             work_path=work_path,
@@ -2052,8 +2056,8 @@ def main():
 
 
 def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr,
-                     use_wyz_tracker, force_slice_texts, final_output, work_path,
-                     output_name, verbose, timer, tmp_timer):
+                     use_wyz_tracker, wyz_player_bin, wyz_tracks, force_slice_texts,
+                     final_output, work_path, output_name, verbose, timer, tmp_timer):
     """The zxv target: the bytecode packed onto the prebuilt CYD runtime for
     ZX-V (cydc_zxv.py). No assembler involved. Ends the program."""
     _ = gettext.gettext
@@ -2084,12 +2088,16 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
     except (ZxvError, ValueError, OSError) as e:
         sys.exit(_("ERROR: {e}").format(e=e))
 
-    from cydc_zxv import assemble_sfx
+    from cydc_zxv import assemble_sfx, wyz_bank
 
-    # Music: the PT3 modules as they are. WyzTracker, not yet.
+    # Music: the PT3 modules as they are, or the engine's WyzTracker bank.
     tracks = [(b[1], b[3]) for b in blocks if b[0] == "TRK"]
-    if any(b[0] == "WYZ" for b in blocks):
-        emit_warning("COMPILER", _("zxv target: WyzTracker music is not supported yet and is left out."))
+    wyz = None
+    if wyz_player_bin is not None:
+        try:
+            wyz = wyz_bank(wyz_player_bin, os.path.join(work_path, "wyz.sym"))
+        except (ZxvError, OSError) as e:
+            sys.exit(_("ERROR: {e}").format(e=e))
     sfx_bank = None
     if sfx is not None:
         try:
@@ -2118,6 +2126,8 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
             load_scr=loading_scr,
             tracks=tracks,
             sfx=sfx_bank,
+            wyz=wyz,
+            wyz_tracks=list(wyz_tracks.keys()),
         )
     except ZxvError as e:
         sys.exit(_("ERROR: {e}").format(e=e))

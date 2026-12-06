@@ -191,6 +191,15 @@ void snd_loop(int a);
 void snd_stop(void);
 void snd_sfx(int n);
 
+/* wyz.c */
+void wyz_init(void);
+int  wyz_present(void);
+void wyz_update_until(uint32_t t);
+void wyz_track(int n);
+void wyz_play(int a);
+void wyz_loop(int a);
+void wyz_stop(void);
+
 /* zx0.c */
 int zx0_decompress(const uint8_t *in, uint32_t in_len, uint8_t *out, uint32_t out_max,
                    uint32_t *used);

@@ -50,6 +50,7 @@ static uint8_t ch6(int v) { return (uint8_t)(v <= 54 ? (v * 215 + 27) / 54 : 215
 
 extern uint8_t FLAGS[256];
 static FILE *s_beeper;
+static FILE *s_ayf;
 
 static void write_flags(void)
 {
@@ -67,6 +68,8 @@ static void write_screen(void)
     write_flags();
     if (s_beeper)
         fclose(s_beeper), s_beeper = NULL;
+    if (s_ayf)
+        fclose(s_ayf), s_ayf = NULL;
     int w = s_mode ? 512 : 256, h = s_mode ? 384 : 192;
     FILE *f = fopen(s_out, "wb");
     if (!f) {
@@ -217,6 +220,19 @@ void zxv_beeper_event_at(uint32_t t_us, int level)
     }
     if (s_beeper)
         fprintf(s_beeper, "%u %d\n", t_us, level != 0);
+}
+
+/* The AY writes to OUT.ppm.ay, "time register value" per line. */
+
+void zxv_ay_event(uint32_t t_us, int reg, int val)
+{
+    if (!s_ayf) {
+        char name[1024];
+        snprintf(name, sizeof name, "%s.ay", s_out);
+        s_ayf = fopen(name, "w");
+    }
+    if (s_ayf)
+        fprintf(s_ayf, "%u %d %d\n", t_us, reg, val);
 }
 
 int zxv_music_play(const void *data, uint32_t size, int flags) { (void)data; (void)size; (void)flags; return 1; }

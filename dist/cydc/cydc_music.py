@@ -44,8 +44,11 @@ def add_size_header(file_path_orig, file_path_dest):
 
 
 def create_wyz_player_bank(
-    track_path, sjasmplus_path, tracks={}, instruments="", verbose=False
+    track_path, sjasmplus_path, tracks={}, instruments="", verbose=False, sym=None
 ):
+    """The WyzTracker bank (player, instruments, compressed songs) assembled at
+    $C000. With ``sym``, its symbols are also written there (the zxv target
+    reads the addresses of the player's tables and variables from them)."""
 
     bank_data = None
 
@@ -82,6 +85,7 @@ def create_wyz_player_bank(
         filename=path_orig,
         listing=verbose,
         capture_output=False,
+        sym=sym,
     )
     if os.path.exists(path_orig):
         os.remove(path_orig)

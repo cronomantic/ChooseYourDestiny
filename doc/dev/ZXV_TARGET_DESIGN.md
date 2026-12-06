@@ -317,7 +317,7 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
   el runtime en el PC: aventura de 12 bloques, colores, `.csc` normal y con
   espejo, PNG).
 
-### 10.1c Fase 3 (en curso, 6 dic 2026)
+### 10.1c Fase 3 (hecha, 6 dic 2026)
 
 - **`SAVE`/`LOAD`/`RAMSAVE`/`RAMLOAD`** (`save.c`): port de
   `savegame_esxdos.asm`, el mismo registro de 277 bytes, el mismo CRC16 y el
@@ -340,7 +340,22 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
   pseudoaleatoria en vez de la ROM del Spectrum, y la musica sigue sonando
   durante el efecto (en el Spectrum, con las interrupciones quitadas, se
   para).
-- **Pendiente**: el reproductor de WyzTracker en C.
+- **WyzTracker** (`wyz.c`): port a C de `wyz_player.asm` (ZX PSG proPLAYER
+  0.47c). Los datos son el mismo banco que el motor ensambla en `$C000`
+  (instrumentos, canciones comprimidas con ZX0, buferes de canal y
+  variables) con sus simbolos (banco `wyz`): el C trabaja sobre esa imagen
+  con las mismas direcciones de 16 bits, asi que las tablas, el orden fijo
+  de las variables y hasta los desbordes de los buferes de canal se portan
+  igual; donde el Z80 depende del acarreo de la instruccion anterior, el C
+  tambien. 50 pasos por segundo desde el gancho de frame, a la cola con hora
+  del AY. `TRACK`/`PLAY`/`LOOP`/`END` hacen lo que el `WYZ_CALL` del motor
+  (`PLAY 0` es `PLAYER_OFF`, como alli).
+- **Verificacion de WyzTracker**: un interprete Z80 minimo en Python (solo
+  herramienta de prueba, fuera del repositorio) ejecuta el binario original
+  del reproductor; sus escrituras al AY en cada interrupcion coinciden con
+  las del port en C registro a registro: tres canciones reales, 9.000 pasos
+  (3 minutos) cada una, sin una diferencia. ZEsarUX no sirvio para esto: parar en cada
+  interrupcion por ZRCP cuesta unos 30 s por paso.
 
 ### 10.2 Verificado
 
@@ -373,9 +388,15 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
   sospechar de la transferencia de la pagina (§4.8 de la especificacion).
 - **`zxv-cli --turbo`** no sirve para estas pruebas: ni el BASIC llega a
   arrancar en 400 fotogramas. Usar tiempo real.
-- **`UPDATE_OPTIONS_POS`** compara la fila de cada opcion con `MIN_X` (en
-  pixeles), no con `MIN_Y`, en el Z80; el runtime C lo replica tal cual para
-  dar los mismos errores. Probable error del original: decision de Sergio.
+- **`UPDATE_OPTIONS_POS`** comparaba la fila de cada opcion con `MIN_X` (en
+  pixeles) en vez de con `MIN_Y`: error confirmado y corregido para la 1.7.1
+  (rama `claude/fix-options-min-y-3c6d90`); el runtime C ya lleva el arreglo.
+  Otros errores del motor encontrados al portar (OPTION sin viñeta,
+  `DISPLAY` sin `PICTURE`, `FADEOUT` sin recorte, `COMPARE_GAME_ID`, `SFX`
+  con expresion...): se arreglan en esa misma rama. El runtime C ya hace lo
+  que hara la 1.7.1 (`FADEOUT` recortado, `WINDOW`/`CHARSET` recalculan el
+  margen del retroceso, `COMPARE_GAME_ID` de 16 bytes, `OPTION` sin viñeta
+  en la posicion del cursor, `DISPLAY` sin `PICTURE` no hace nada).
 - **Arnes de ZEsarUX y sesiones en paralelo**: usa el puerto 10000 fijo; dos
   sesiones a la vez se pisan (se lee el programa de la otra). El script de
   comparacion de este trabajo usa el 10077.

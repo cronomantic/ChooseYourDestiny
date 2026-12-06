@@ -347,12 +347,14 @@ static void blit(int sx, int sy, int w, int h, int dx, int dy, int clip_source)
     scr_blit(sx, sy, w, h, dx, dy);
 }
 
+/* FADEOUT, as fixed in 1.7.1: clipped like FILLATTR (POS_ADJUST,
+ * RECT_ADJUST); nothing if it is left empty. */
 static void fadeout(int x, int y, int w, int h)
 {
-    if (x >= SCR_COLS || y >= SCR_ROWS)
+    clamp_pos(&x, &y);
+    clamp_rect(x, y, &w, &h);
+    if (w <= 0 || h <= 0)
         return;
-    if (x + w > SCR_COLS) w = SCR_COLS - x;
-    if (y + h > SCR_ROWS) h = SCR_ROWS - y;
     for (int i = 0; i < 8; i++) {
         halt();
         scr_fade_step(x, y, w, h);
@@ -538,10 +540,14 @@ void vm_run(void)
         case OP_CLEAR: clear_win(); break;
         case OP_PAGEPAUSE: g_wait_new_screen = fetch(); break;
         case OP_TYPERATE: g_prt_interval = fetch16(); break;
-        case OP_WINDOW: select_window(fetch()); break;
+        case OP_WINDOW:                 /* 1.7.1: both recompute the */
+            select_window(fetch());     /* backspace margin */
+            set_backspace_margins_width();
+            break;
         case OP_CHARSET:
             g_charset_offset = fetch() ? 0x80 : 0;
             g_width_backspace = (uint8_t)char_width(g_charset_offset + 32);
+            set_backspace_margins_width();
             break;
         case OP_SET_XPOS: FLAGS[fetch()] = (uint8_t)(W.pos_x >> 3); break;
         case OP_SET_YPOS: FLAGS[fetch()] = (uint8_t)W.pos_y; break;

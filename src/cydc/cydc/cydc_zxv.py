@@ -22,6 +22,10 @@ Banks:
     data    the DATA blob
     tN      music track N: the PT3 module as it is
     sfx     the BeepFx effects: [sfxData, 16 bits][the file assembled at 0]
+    wyz     the WyzTracker bank as the engine builds it (player, instruments,
+            compressed songs, at $C000): [count][addresses of WYZ_SYMBOLS]
+            [the image from $C000]. The runtime has the player in C and works
+            on this image with the same 16-bit addresses.
     sN      Spectrum picture N: the engine's .csc as it is (the runtime
             decompresses it with its own ZX0, like IMG_LOAD)
     iN, dN  native picture N (a PNG): its 40-byte header and its data, in the
@@ -101,6 +105,7 @@ def _text_bytes(s):
 
 META_F_LOADSCR = 0x01
 META_F_TRACKS = 0x02
+META_F_WYZ = 0x04
 
 
 def make_meta(mode, num_chunks, tokens, chars, charw, data_len, arr_len, game_id, pause_start,
@@ -333,6 +338,49 @@ def assemble_sfx(sfx_asm, sjasmplus_path, work_path):
     return struct.pack("<H", addr) + body
 
 
+# The player's variables and tables the C player (src/zxv/wyz.c) uses, in
+# this order: keep both lists in step.
+WYZ_SYMBOLS = [
+    "INTERR", "SONG", "TEMPO", "TTEMPO",
+    "PUNTERO_A", "PUNTERO_B", "PUNTERO_C",
+    "CANAL_A", "CANAL_B", "CANAL_C",
+    "PUNTERO_P_A", "PUNTERO_P_B", "PUNTERO_P_C",
+    "PUNTERO_P_A0", "PUNTERO_P_DECA", "PUNTERO_DECA",
+    "REG_NOTA_A", "VOL_INST_A", "PUNTERO_L_DECA",
+    "PUNTERO_P", "CANAL_P", "PUNTERO_P_DECP", "PUNTERO_DECP", "PUNTERO_L_DECP",
+    "SFX_L", "SFX_H", "SFX_V", "SFX_MIX", "PUNTERO_SONIDO",
+    "PSG_REG", "PSG_REG_SEC", "ENVOLVENTE", "ENVOLVENTE_BACK",
+    "TABLA_SONG", "TABLA_PAUTAS", "TABLA_SONIDOS", "DATOS_NOTAS", "TABLA_DATOS_CANAL_SFX",
+    "BUFFER_CANAL_A", "BUFFER_CANAL_B", "BUFFER_CANAL_C", "BUFFER_CANAL_P", "BUFFER_UNPACK",
+    "PUNTERO_DECB", "PUNTERO_DECC", "PUNTERO_P_DECB", "PUNTERO_P_DECC",
+    "PUNTERO_L_DECB", "PUNTERO_L_DECC",
+]
+
+
+def _read_sym(path):
+    """{label: address} of a sjasmplus --sym file."""
+    out = {}
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.replace(":", " ").split()
+            if len(parts) >= 3 and parts[1].upper() == "EQU":
+                try:
+                    out[parts[0]] = int(parts[2].replace("0x", "").replace("$", ""), 16)
+                except ValueError:
+                    pass
+    return out
+
+
+def wyz_bank(image, sym_path):
+    """The "wyz" bank from the engine's WyzTracker bank and its symbols."""
+    sym = _read_sym(sym_path)
+    missing = [n for n in WYZ_SYMBOLS if n not in sym]
+    if missing:
+        raise ZxvError("WyzTracker bank without " + ", ".join(missing))
+    head = struct.pack("<H", len(WYZ_SYMBOLS)) + b"".join(struct.pack("<H", sym[n]) for n in WYZ_SYMBOLS)
+    return head + bytes(image)
+
+
 def array_pool(codegen, chunks):
     """The initial pool of the relocated arrays: each [len-1][data] record
     copied from its chunk to its place in the pool."""
@@ -344,11 +392,12 @@ def array_pool(codegen, chunks):
 
 def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_start,
               show_bytecode=False, mode=0, runtime=None, images=(), csc_images=(),
-              load_scr=None, tracks=(), sfx=None):
+              load_scr=None, tracks=(), sfx=None, wyz=None, wyz_tracks=()):
     """csc_images: (number, .csc bytes) of each Spectrum picture; images:
     (number, header, data) of each native one (image_from_png); load_scr: the
     .scr of the loading screen, or None; tracks: (number, PT3 bytes); sfx:
-    the "sfx" bank (assemble_sfx), or None."""
+    the "sfx" bank (assemble_sfx), or None; wyz: the "wyz" bank (wyz_bank)
+    and wyz_tracks the numbers of its songs, or None."""
     """Generate the bytecode for ZX-V and write the .zxv. Returns a summary
     dict (chunks, sizes) for the messages."""
     # Chunks addressed from 0, as on MLD: a label is [chunk, address] and the
@@ -380,7 +429,9 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         arr_len=len(arr),
         game_id=name or "",
         pause_start=pause_start,
-        flags=(META_F_LOADSCR if load_scr is not None else 0) | (META_F_TRACKS if tracks else 0),
+        flags=(META_F_LOADSCR if load_scr is not None else 0)
+        | (META_F_TRACKS if (tracks or wyz) else 0)
+        | (META_F_WYZ if wyz else 0),
         track_max=max((len(t) for _n, t in tracks), default=0),
     )
 
@@ -394,6 +445,10 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         items.append((f"t{n}", bytes(track)))
     if sfx:
         items.append(("sfx", sfx))
+    if wyz:
+        items.append(("wyz", wyz))
+        # TRACK n must find song n; the player's table has them in order.
+        items.append(("wyzt", bytes(sorted(wyz_tracks))))
     for n, csc in csc_images:
         items.append((f"s{n}", bytes(csc)))
     for n, head, body in images:

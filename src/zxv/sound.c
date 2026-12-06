@@ -35,14 +35,31 @@ static volatile int s_sfx_busy;
  * its own events in order, see sfx()). */
 void snd_frame(void)
 {
-    if (!s_sfx_busy)
+    if (s_sfx_busy)
+        return;
+    if (wyz_present())
+        wyz_update_until(zxv_time_us() + ZXV_MUSIC_AHEAD_US);
+    else
         zxv_music_update();
+}
+
+/* The music up to t, before an event of the beeper at t. */
+static void music_until(uint32_t t)
+{
+    if (wyz_present())
+        wyz_update_until(t);
+    else
+        zxv_music_update_until(t);
 }
 
 void snd_track(int n)
 {
     if (!(g_meta->flags & CYD_META_F_TRACKS))
         return;                         /* no music: TRACK does nothing */
+    if (wyz_present()) {
+        wyz_track(n);
+        return;
+    }
     char name[8];
     name[0] = 't';
     int i = 1;
@@ -72,6 +89,10 @@ void snd_play(int a)
 {
     if (!(g_meta->flags & CYD_META_F_TRACKS))
         return;
+    if (wyz_present()) {
+        wyz_play(a);
+        return;
+    }
     if (!s_loaded)
         sys_error(5);
     s_playing = a != 0;
@@ -82,6 +103,10 @@ void snd_loop(int a)
 {
     if (!(g_meta->flags & CYD_META_F_TRACKS))
         return;
+    if (wyz_present()) {
+        wyz_loop(a);
+        return;
+    }
     if (!s_loaded)
         sys_error(5);
     s_noloop = a == 0;
@@ -90,7 +115,10 @@ void snd_loop(int a)
 
 void snd_stop(void)
 {
-    zxv_music_stop();
+    if (wyz_present())
+        wyz_stop();
+    else
+        zxv_music_stop();
 }
 
 /* ----------------------------------------------------------- effects -- */
@@ -126,7 +154,7 @@ static void out_beeper(int level)
         return;
     s_level = level;
     uint32_t t = t_at(s_T);
-    zxv_music_update_until(t);              /* the music's events first, in order */
+    music_until(t);                         /* the music's events first, in order */
     zxv_beeper_event_at(t, level);
 }
 
@@ -244,7 +272,7 @@ void snd_sfx(int n)
      * program goes on as the effect ends, as on the Spectrum. */
     uint32_t back = s_end - ZXV_MUSIC_AHEAD_US - 1000u;
     while ((int32_t)(zxv_time_us() - back) < 0)
-        zxv_music_update_until(zxv_time_us() + ZXV_MUSIC_AHEAD_US);
+        music_until(zxv_time_us() + ZXV_MUSIC_AHEAD_US);
     s_sfx_busy = 0;
     /* Interrupts were off on the Spectrum: no frames went by. */
     ticks_skip();
@@ -252,6 +280,7 @@ void snd_sfx(int n)
 
 void snd_init(void)
 {
+    wyz_init();
     int n = zxv_bank_size("sfx");
     if (n > 2) {
         uint8_t *b = pool_alloc((uint32_t)n);
