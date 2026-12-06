@@ -15,10 +15,14 @@ extern uint32_t host_vram[2][96 * 1024 / 4];
 extern volatile uint8_t host_border;
 extern volatile uint32_t host_sysflags;
 extern volatile uint8_t host_keyrows[8];
+extern volatile uint8_t host_mode;
+extern volatile uint16_t host_palette[4][16];
 
 #define ZXV_VRAM0_BASE          ((uintptr_t)host_vram[0])
 #define ZXV_VRAM1_BASE          ((uintptr_t)host_vram[1])
 #define ZXV_V_BORDER            ((uintptr_t)&host_border)
+#define ZXV_V_MODE              ((uintptr_t)&host_mode)
+#define ZXV_PALETTE(t)          ((uintptr_t)host_palette[t])
 #define ZXV_SV_SYSFLAGS         ((uintptr_t)&host_sysflags)
 #define ZXV_SYSF_LINK_BUSY      0x01u
 #define ZXV_I_KEYROWS           ((uintptr_t)host_keyrows)

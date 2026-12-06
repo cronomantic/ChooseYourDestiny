@@ -5,9 +5,15 @@
  *   "cyd"   the meta block (cyd_meta), charset, widths and abbreviations;
  *   "c0".." the bytecode chunks (16 KB at most, addressed from 0);
  *   "arr"   the initial resident array pool;
- *   "data"  the DATA blob.
+ *   "data"  the DATA blob;
+ *   "iN", "dN"  picture N: header and data (PICTURE loads them).
  * Chunks are loaded on demand into a small cache (all of them at start when
  * they fit), so an adventure can be much longer than the RAM.
+ *
+ * Memory: one pool in the user RAM for the adventure's data (meta, DATA,
+ * arrays) and what the screen mode needs (screen.c), and the rest for the
+ * chunk cache. In mode 0 VRAM page 1, never shown, holds the picture store
+ * and more chunk slots.
  */
 #include "cyd.h"
 #include "zxv_bank.h"
@@ -22,20 +28,24 @@ const uint8_t *g_charset;
 const uint8_t *g_charw;
 const char *g_token[128];
 
-/* ------------------------------------------------------------- arena -- */
+/* -------------------------------------------------------------- pool -- */
 
-static uint8_t s_arena[40 * 1024] __attribute__((aligned(4)));
-static uint32_t s_arena_used;
+static uint8_t s_pool[POOL_SIZE] __attribute__((aligned(4)));
+static uint32_t s_pool_used;
 
-static void *arena_alloc(uint32_t n)
+void *pool_alloc(uint32_t n)
 {
     n = (n + 3u) & ~3u;
-    if (s_arena_used + n > sizeof s_arena)
+    if (s_pool_used + n > sizeof s_pool) {
+        zxv_set_frame_hook(0);
         zxv_report_error(ZXV_E_RANGE, "CYD: no memory for the adventure data");
-    void *p = &s_arena[s_arena_used];
-    s_arena_used += n;
+    }
+    void *p = &s_pool[s_pool_used];
+    s_pool_used += n;
     return p;
 }
+
+#define arena_alloc pool_alloc
 
 static void load_bank(const char *name, void *dst, uint32_t max)
 {
@@ -93,7 +103,8 @@ void busy_wait_us(uint32_t us)
 
 /* ----------------------------------------------------------- chunks -- */
 
-static uint8_t s_cache[CACHE_SLOTS][CHUNK_SIZE];
+static uint8_t *s_cache[CACHE_SLOTS];
+static int s_slots;
 static int16_t s_slot_chunk[CACHE_SLOTS];
 static uint32_t s_slot_use[CACHE_SLOTS];
 static int16_t s_chunk_slot[MAX_CHUNKS];
@@ -115,7 +126,7 @@ static void chunk_name(char *b, int n)
 static int slot_for(void)
 {
     int best = -1;
-    for (int s = 0; s < CACHE_SLOTS; s++) {
+    for (int s = 0; s < s_slots; s++) {
         if (s_slot_chunk[s] < 0)
             return s;
         if (s_slot_chunk[s] == s_pinned)
@@ -197,14 +208,49 @@ static void load_meta(void)
     }
 }
 
+/* The chunk slots: the free space scr_init left in page 1 (mode 0), then
+ * what is left of the pool. At least two: the running chunk and another. */
 static void preload_chunks(void)
 {
+    uint8_t *p1 = scr_vram1_free();
+    uint32_t p1_free = scr_vram1_free_size();
+    while (s_slots < CACHE_SLOTS && p1_free >= CHUNK_SIZE) {
+        s_cache[s_slots++] = p1;
+        p1 += CHUNK_SIZE;
+        p1_free -= CHUNK_SIZE;
+    }
+    while (s_slots < CACHE_SLOTS && s_slots < g_meta->num_chunks
+           && s_pool_used + CHUNK_SIZE <= sizeof s_pool)
+        s_cache[s_slots++] = pool_alloc(CHUNK_SIZE);
+    if (s_slots < 2 && s_slots < g_meta->num_chunks) {
+        zxv_set_frame_hook(0);
+        zxv_report_error(ZXV_E_RANGE, "CYD: no memory for the adventure's code");
+    }
     for (int s = 0; s < CACHE_SLOTS; s++)
         s_slot_chunk[s] = -1;
     for (int i = 0; i < MAX_CHUNKS; i++)
         s_chunk_slot[i] = -1;
-    for (int i = 0; i < g_meta->num_chunks && i < CACHE_SLOTS; i++)
+    for (int i = 0; i < g_meta->num_chunks && i < s_slots; i++)
         chunk_get(i);
+}
+
+/* PICTURE: the picture n into the store (IMG_LOAD). */
+void img_load(int n)
+{
+    char name[8];
+    name[0] = 'i';
+    int i = 1;
+    if (n >= 100) name[i++] = (char)('0' + n / 100);
+    if (n >= 10) name[i++] = (char)('0' + n / 10 % 10);
+    name[i++] = (char)('0' + n % 10);
+    name[i] = 0;
+    uint8_t head[IMG_HEAD];
+    if (zxv_bank_load(name, head, sizeof head) != IMG_HEAD)
+        sys_error(1);
+    uint32_t max;
+    uint8_t *dst = scr_img_prepare(head, &max);
+    name[0] = 'd';
+    load_bank(name, dst, max);
 }
 
 void end_program(void)

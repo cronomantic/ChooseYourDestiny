@@ -229,8 +229,10 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - En modo 1 las coordenadas de caracter llegan a 63 x 47: siguen cabiendo en
   un byte, asi que el bytecode no cambia. El runtime trabaja en 16 bits por
   dentro (los 512 pixeles no caben en un byte).
-- **Una imagen `.scr` en modo 1** se dibuja con cada pixel doble, ocupando la
-  pantalla entera: un proyecto Spectrum pasa a modo 1 sin rehacer el arte.
+- **Una imagen `.scr` en modo 1** ocupa su tamaño real (256 x 192) arriba a
+  la izquierda, en las celdas 0-31 x 0-23 de la rejilla de 64 x 48: `BLIT` la
+  coloca donde se quiera. (Se penso en doblar cada pixel, pero las
+  coordenadas de caracter dejarian de coincidir con las del texto.)
 
 ### 7.2 Imagenes sin *color clash*
 
@@ -290,9 +292,30 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - **Arnes para el PC**: `make host` compila el mismo runtime con un SDK
   simulado (`src/zxv/host/`): `build/cyd_host.exe juego.zxv salida.ppm
   "w500 ENTER"`. Tiempo simulado, teclas por guion, pantalla en PPM.
-- **Pendiente en la fase 1**: `PICTURE`/`DISPLAY`/`BLIT`, musica, efectos,
-  `SAVE`/`LOAD` en la tarjeta, rutinas nativas (consumen sus operandos y no
-  hacen nada; `CALL` da el error 6) y la pantalla de carga.
+- **Pendiente tras la fase 2**: musica, efectos, `SAVE`/`LOAD` en la tarjeta
+  y rutinas nativas (consumen sus operandos y no hacen nada; `CALL` da el
+  error 6).
+
+### 10.1b Fase 2 (hecha, 6 dic 2026)
+
+- **Imagenes**: `PICTURE`, `DISPLAY` y `BLIT` (las tres formas). El
+  compilador reutiliza el `.csc` que ya hace para el Spectrum (con las lineas
+  y el espejo de `images.json`) y lo descomprime con `cydc_zx0d.py` (ZX0 en
+  Python): el runtime recibe exactamente lo que recibe el Spectrum, ya
+  desplegado, en los bancos `iN` (cabecera) y `dN` (datos).
+- **PNG sin color clash** (`NNN.png` cuando no hay `.scr`): lector propio en
+  Python puro (`cydc_png.py`, sin Pillow). Colores de siempre (acepta las
+  paletas habituales del Spectrum) o hasta 16 propios: entonces la imagen
+  lleva su paleta, que `DISPLAY`/`BLIT` aplican a la tabla 0 (global: afecta
+  tambien al texto y al borde) y que una imagen sin paleta devuelve a la de
+  siempre. Las celdas que pinta una PNG quedan marcadas como nativas.
+- **Pantalla de carga** (`-scr`): va en la cabecera del `.zxv`; la ROM la
+  enseña al cargar y se queda durante `-pause` hasta el primer `CLEAR`.
+- **Memoria**: un fondo comun de 120 KB en la RAM de usuario (meta, `DATA`,
+  arrays y bloques) y, en modo 0, la pagina 1 de la VRAM (nunca visible)
+  para el almacen de imagenes y 4 ranuras de la cache. Pila: 64 KB.
+- **Pruebas**: `tests/test_zxv.py` (empaquetado, PNG, ZX0, y de punta a
+  punta con el runtime en el PC: aventura de 12 bloques, colores, PNG).
 
 ### 10.2 Verificado
 
@@ -305,7 +328,15 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - **Aventura larga**: 200 secciones de 700 caracteres, 146 KB de bytecode en
   10 bloques (mas que las 8 ranuras de la cache): 250 GOSUB/RETURN entre
   bloques, contador y array correctos, en el PC y en el emulador.
-- **Modo 1**: los mismos ejemplos con `--zxv-mode 1` (64 x 48 caracteres).
+- **Modo 1**: los mismos ejemplos con `--zxv-mode 1` (64 x 48 caracteres),
+  y un PNG de 512 de ancho con texto y una `.scr` colocada con `BLIT`.
+- **Imagenes contra el Spectrum** (ZEsarUX, 48k): `blit` y `blit_island`
+  (hasta su ultima pantalla) identicos salvo la viñeta animada; `DISPLAY` de
+  imagen de 84 lineas (fila de atributos a medias), de 80 lineas y con espejo
+  forzado, identicos salvo la viñeta.
+- **En el emulador de ZX-V**: PNG con texto, `FILLATTR` y `BLIT`; PNG con
+  paleta propia; `blit_island`; la pantalla de carga identica pixel a pixel a
+  `LOAD.SCR`.
 
 ### 10.3 Observaciones abiertas
 
@@ -320,6 +351,6 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - **`UPDATE_OPTIONS_POS`** compara la fila de cada opcion con `MIN_X` (en
   pixeles), no con `MIN_Y`, en el Z80; el runtime C lo replica tal cual para
   dar los mismos errores. Probable error del original: decision de Sergio.
-- **Memoria**: la cache (8 x 16 KB) va en el BSS y deja unos 21 KB de pila.
-  Para el modo 0 se puede mover a la VRAM oculta (72 KB por pagina) si hace
-  falta sitio para imagenes y musica.
+- **Arnes de ZEsarUX y sesiones en paralelo**: usa el puerto 10000 fijo; dos
+  sesiones a la vez se pisan (se lee el programa de la otra). El script de
+  comparacion de este trabajo usa el 10077.

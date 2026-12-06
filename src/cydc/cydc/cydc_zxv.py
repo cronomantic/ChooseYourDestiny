@@ -20,6 +20,8 @@ Banks:
     arr     the initial pool of the DIM arrays (moved out of the bytecode, so
             their writes survive a chunk leaving the cache)
     data    the DATA blob
+    iN, dN  picture N: its 40-byte header and its data, in the layout of the
+            runtime's picture store (so it loads straight into it)
 
 The layout of the meta block is cyd_meta in src/zxv/cyd.h: keep both in step.
 """
@@ -41,6 +43,18 @@ META_HEAD = 64
 
 CHUNK_SIZE = 16 * 1024
 MAX_CHUNKS = 255
+
+IMG_HEAD = 40
+IMG_SPECTRUM, IMG_NATIVE = 0, 1
+IMG_F_PALETTE = 0x01
+
+# The colours of always (ZX-V spec 4.1), index = BRIGHT G R B like the INK.
+STD_RGB = [
+    (0, 0, 0), (0, 0, 215), (215, 0, 0), (215, 0, 215),
+    (0, 215, 0), (0, 215, 215), (215, 215, 0), (215, 215, 215),
+    (0, 0, 0), (0, 0, 255), (255, 0, 0), (255, 0, 255),
+    (0, 255, 0), (0, 255, 255), (255, 255, 0), (255, 255, 255),
+]
 
 
 class ZxvError(Exception):
@@ -81,7 +95,11 @@ def _text_bytes(s):
     return bytes(ord(c) & 0xFF for c in s)
 
 
-def make_meta(mode, num_chunks, tokens, chars, charw, data_len, arr_len, game_id, pause_start):
+META_F_LOADSCR = 0x01
+
+
+def make_meta(mode, num_chunks, tokens, chars, charw, data_len, arr_len, game_id, pause_start,
+              flags=0):
     tok = bytearray()
     for t in tokens:
         b = _text_bytes(t)
@@ -95,7 +113,7 @@ def make_meta(mode, num_chunks, tokens, chars, charw, data_len, arr_len, game_id
         META_MAGIC,
         META_VERSION,
         mode,
-        0,
+        flags,
         num_chunks,
         len(tokens),
         data_len,
@@ -111,9 +129,10 @@ def make_meta(mode, num_chunks, tokens, chars, charw, data_len, arr_len, game_id
     return head + charset + widths + bytes(tok)
 
 
-def read_runtime(path):
+def read_runtime(path, screen=None, mode=None):
     """(header + loading screen + image, prog_crc, image_size) of the runtime,
-    without any banks it might carry."""
+    without any banks it might carry; with `screen`, that loading screen in
+    place of the runtime's, and with `mode`, that initial screen mode."""
     with open(path, "rb") as f:
         raw = f.read()
     if raw[:4] != ZXV_MAGIC:
@@ -121,11 +140,18 @@ def read_runtime(path):
     hsize = struct.unpack_from("<H", raw, 4)[0]
     image_size = struct.unpack_from("<I", raw, 0x10)[0]
     crc = struct.unpack_from("<I", raw, 0x20)[0]
-    screen = struct.unpack_from("<I", raw, 0x40)[0]
-    end = hsize + screen + image_size
+    old_screen = struct.unpack_from("<I", raw, 0x40)[0]
+    end = hsize + old_screen + image_size
     if len(raw) < end:
         raise ZxvError(f"{path} is truncated")
-    return raw[:end], crc, image_size
+    head = bytearray(raw[:hsize])
+    if mode is not None:
+        head[0x1C] = mode
+    if screen is None:
+        screen = raw[hsize : hsize + old_screen]
+    struct.pack_into("<I", head, 0x40, len(screen))
+    image = raw[end - image_size : end]
+    return bytes(head) + bytes(screen) + image, crc, image_size
 
 
 def pack_banks(items, at, prog_crc, image_size):
@@ -166,6 +192,151 @@ def pack_banks(items, at, prog_crc, image_size):
     return bytes(data) + index + tail
 
 
+def geometry(mode):
+    """(columns, pixel lines, character rows) of a screen mode."""
+    return (64, 384, 48) if mode == 1 else (32, 192, 24)
+
+
+def _rev8(b):
+    b = ((b & 0xF0) >> 4) | ((b & 0x0F) << 4)
+    b = ((b & 0xCC) >> 2) | ((b & 0x33) << 2)
+    return ((b & 0xAA) >> 1) | ((b & 0x55) << 1)
+
+
+def image_from_csc(csc, mode):
+    """(header, data) of a Spectrum picture given as the engine's .csc: the
+    same pixels and attributes the Spectrum gets (IMG_LOAD in
+    screen_manager_tape.asm, mirror included), in the runtime's layout."""
+    from cydc_zx0d import decompress_at
+
+    lines = csc[2]
+    att = csc[3]
+    mirror = bool(att & 0x80)
+    att_rows = att & 0x7F
+    pix, pos = decompress_at(csc, 4)
+    attrs, _ = decompress_at(csc, pos)
+    pix = bytearray(pix[: 32 * 192].ljust(32 * 192, b"\0"))
+    attrs = bytearray(attrs[: 32 * 24].ljust(32 * 24, b"\0"))
+    if mirror:
+        for y in range(lines):
+            row = pix[y * 32 : y * 32 + 32]
+            for i in range(16):
+                pix[y * 32 + 31 - i] = _rev8(row[i])
+        for y in range(att_rows):
+            row = attrs[y * 32 : y * 32 + 32]
+            for i in range(16):
+                attrs[y * 32 + 31 - i] = row[i]
+    cols, height, rows = geometry(mode)
+    bits = bytearray(height * cols)
+    for y in range(192):
+        bits[y * cols : y * cols + 32] = pix[y * 32 : y * 32 + 32]
+    cells = bytearray(rows * cols)
+    for y in range(24):
+        cells[y * cols : y * cols + 32] = attrs[y * 32 : y * 32 + 32]
+    head = struct.pack("<BBHHBB32s", IMG_SPECTRUM, cols, lines, att_rows, 0, 0, b"\0" * 32)
+    return head, bytes(bits) + bytes(cells)
+
+
+def _std_index(rgb):
+    """The colour of always that rgb is, or None. Accepts the usual Spectrum
+    palettes: each channel off (up to 0x40) or on, all lit ones at the same
+    level, bright from 0xEC up."""
+    r, g, b = rgb
+    on = [c for c in rgb if c > 0x40]
+    if any(0x40 < c < 0x90 for c in rgb):
+        return None
+    if not on:
+        return 0
+    bright = all(c >= 0xEC for c in on)
+    if not bright and any(c >= 0xEC for c in on):
+        return None
+    return (8 if bright else 0) | (4 if g > 0x40 else 0) | (2 if r > 0x40 else 0) | (1 if b > 0x40 else 0)
+
+
+def _rgb565(rgb):
+    """RGB888 to RGB565 with the curve of the ZX-V spec (4.1)."""
+    def ch(c, top, mul):
+        if c <= 215:
+            return (c * top + 107) // 215
+        return top + ((c - 215) * mul + 20) // 40
+    r, g, b = rgb
+    return (ch(r, 27, 4) << 11) | (ch(g, 54, 9) << 5) | ch(b, 27, 4)
+
+
+def image_from_png(data, mode, name="picture"):
+    """(header, data) of a picture without colour clash: every pixel any of 16
+    colours. Those of always, or the PNG's own (then the picture carries its
+    palette, which DISPLAY applies to the whole screen)."""
+    from cydc_png import read_png
+
+    width, height, pixels, plte = read_png(data)
+    cols, scr_h, _rows = geometry(mode)
+    if width > cols * 8 or height > scr_h:
+        raise ZxvError(f"{name}: {width}x{height} is bigger than the screen ({cols * 8}x{scr_h})")
+    # Every pixel as an index 0-15 and, if needed, the palette.
+    flags = 0
+    palette = list(STD_RGB)
+    if plte is not None:
+        used = sorted({p for row in pixels for p in row if p is not None})
+        std = {i: _std_index(plte[i]) for i in used}
+        if all(v is not None for v in std.values()):
+            table = std
+        elif max(used, default=0) < 16:
+            table = {i: i for i in used}
+            for i in used:
+                palette[i] = plte[i]
+            flags |= IMG_F_PALETTE
+        else:
+            raise ZxvError(f"{name}: uses palette entries above 15")
+        idx = [[0 if p is None else table[p] for p in row] for row in pixels]
+    else:
+        colours = []
+        for row in pixels:
+            for p in row:
+                if p is not None and p not in colours:
+                    colours.append(p)
+        std = {c: _std_index(c) for c in colours}
+        if all(v is not None for v in std.values()):
+            table = std
+        elif len(colours) <= 16:
+            table = {c: i for i, c in enumerate(colours)}
+            for c, i in table.items():
+                palette[i] = c
+            flags |= IMG_F_PALETTE
+        else:
+            raise ZxvError(f"{name}: has {len(colours)} colours, at most 16")
+        idx = [[0 if p is None else table[p] for p in row] for row in pixels]
+    out = bytearray(height * cols * 4)
+    for y, row in enumerate(idx):
+        for x in range(0, width, 2):
+            lo = row[x]
+            hi = row[x + 1] if x + 1 < width else 0
+            out[y * cols * 4 + x // 2] = lo | (hi << 4)
+    pal = b"".join(struct.pack("<H", _rgb565(c)) for c in palette)
+    att_rows = (height + 7) // 8
+    head = struct.pack("<BBHHBB32s", IMG_NATIVE, cols, height, att_rows, flags, 0, pal)
+    return head, bytes(out)
+
+
+def loading_screen(scr, border=0):
+    """The .zxv loading screen (a screen object of the ZX-V spec, 9.2): a
+    Spectrum .scr as the ROM shows it while the program loads, mode 0."""
+    out = bytearray(256 * 192 // 2)
+    for y in range(192):
+        third, rest = divmod(y, 64)
+        crow, prow = divmod(rest, 8)
+        for cx in range(32):
+            b = scr[third * 2048 + prow * 256 + crow * 32 + cx]
+            a = scr[6144 + (y // 8) * 32 + cx]
+            br = 8 if a & 0x40 else 0
+            ink, paper = (a & 7) | br, ((a >> 3) & 7) | br
+            for i in range(0, 8, 2):
+                c0 = ink if b & (0x80 >> i) else paper
+                c1 = ink if b & (0x80 >> (i + 1)) else paper
+                out[y * 128 + cx * 4 + i // 2] = c0 | (c1 << 4)
+    return bytes([0, border, 0, 0]) + bytes(out)
+
+
 def array_pool(codegen, chunks):
     """The initial pool of the relocated arrays: each [len-1][data] record
     copied from its chunk to its place in the pool."""
@@ -176,7 +347,9 @@ def array_pool(codegen, chunks):
 
 
 def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_start,
-              show_bytecode=False, mode=0, runtime=None):
+              show_bytecode=False, mode=0, runtime=None, images=(), load_scr=None):
+    """images: (number, header, data) of each picture (image_from_csc,
+    image_from_png); load_scr: the .scr of the loading screen, or None."""
     """Generate the bytecode for ZX-V and write the .zxv. Returns a summary
     dict (chunks, sizes) for the messages."""
     # Chunks addressed from 0, as on MLD: a label is [chunk, address] and the
@@ -208,6 +381,7 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         arr_len=len(arr),
         game_id=name or "",
         pause_start=pause_start,
+        flags=META_F_LOADSCR if load_scr is not None else 0,
     )
 
     items = [("cyd", meta)]
@@ -216,8 +390,12 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         items.append(("arr", arr))
     if data:
         items.append(("data", data))
+    for n, head, body in images:
+        items.append((f"i{n}", head))
+        items.append((f"d{n}", body))
 
-    prog, prog_crc, image_size = read_runtime(runtime or runtime_path())
+    screen = loading_screen(load_scr) if load_scr is not None else None
+    prog, prog_crc, image_size = read_runtime(runtime or runtime_path(), screen=screen, mode=mode)
     out = prog + pack_banks(items, len(prog), prog_crc, image_size)
     with open(output_file, "wb") as f:
         f.write(out)

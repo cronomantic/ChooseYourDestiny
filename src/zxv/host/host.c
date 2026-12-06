@@ -16,7 +16,7 @@
  *          100 ms and release it for 100 ms
  * Without KEYS the screen is written once the program has had 5 s.
  * The screen is also written when the program ends or a system error
- * stops it (the error number goes to stderr).
+ * stops it. Next to it, OUT.ppm.flags: the 256 variables (FLAGS).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +29,10 @@ uint32_t host_vram[2][96 * 1024 / 4];
 volatile uint8_t host_border;
 volatile uint32_t host_sysflags;
 volatile uint8_t host_keyrows[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+volatile uint8_t host_mode;
+volatile uint16_t host_palette[4][16] = {
+    { 0x0000, 0x001B, 0xD800, 0xD81B, 0x06C0, 0x06DB, 0xDEC0, 0xDEDB,
+      0x0000, 0x001F, 0xF800, 0xF81F, 0x07E0, 0x07FF, 0xFFE0, 0xFFFF } };
 
 static const char *s_out;
 static uint8_t *s_file;
@@ -40,15 +44,26 @@ static void (*s_hook)(void);
 
 /* ------------------------------------------------------------ screen -- */
 
-static const uint8_t PALETTE[16][3] = {
-    {0, 0, 0}, {0, 0, 215}, {215, 0, 0}, {215, 0, 215},
-    {0, 215, 0}, {0, 215, 215}, {215, 215, 0}, {215, 215, 215},
-    {0, 0, 0}, {0, 0, 255}, {255, 0, 0}, {255, 0, 255},
-    {0, 255, 0}, {0, 255, 255}, {255, 255, 0}, {255, 255, 255},
-};
+/* RGB565 to 8 bits per channel with the curve of the spec (4.1). */
+static uint8_t ch5(int v) { return (uint8_t)(v <= 27 ? (v * 215 + 13) / 27 : 215 + (v - 27) * 10); }
+static uint8_t ch6(int v) { return (uint8_t)(v <= 54 ? (v * 215 + 27) / 54 : 215 + ((v - 54) * 40 + 4) / 9); }
+
+extern uint8_t FLAGS[256];
+
+static void write_flags(void)
+{
+    char name[1024];
+    snprintf(name, sizeof name, "%s.flags", s_out);
+    FILE *f = fopen(name, "wb");
+    if (f) {
+        fwrite(FLAGS, 1, 256, f);
+        fclose(f);
+    }
+}
 
 static void write_screen(void)
 {
+    write_flags();
     int w = s_mode ? 512 : 256, h = s_mode ? 384 : 192;
     FILE *f = fopen(s_out, "wb");
     if (!f) {
@@ -61,7 +76,9 @@ static void write_screen(void)
         for (int x = 0; x < w; x++) {
             uint8_t b = v[y * (w / 2) + x / 2];
             int c = (x & 1) ? b >> 4 : b & 15;
-            fwrite(PALETTE[c], 1, 3, f);
+            uint16_t p = host_palette[0][c];
+            uint8_t rgb[3] = { ch5(p >> 11), ch6((p >> 5) & 63), ch5(p & 31) };
+            fwrite(rgb, 1, 3, f);
         }
     fclose(f);
 }
@@ -164,7 +181,7 @@ uint32_t zxv_time_us(void)
 
 void zxv_set_frame_hook(void (*fn)(void)) { s_hook = fn; }
 void zxv_wait_vblank(void) { uint64_t t = s_next_vbl; while (s_us < t) zxv_time_us(); }
-void zxv_set_mode(int mode) { s_mode = mode; }
+void zxv_set_mode(int mode) { s_mode = mode; host_mode = (uint8_t)mode; }
 void zxv_set_page(int page) { (void)page; }
 uint32_t zxv_joy_read(int n) { (void)n; return 0; }
 

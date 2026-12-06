@@ -9,7 +9,13 @@
  * Text paints only the pixels it writes, with the current attribute: no
  * colour clash. The attribute commands (FILLATTR, PUTATTR, FADEOUT, FLASH)
  * recolour whole cells from the shadow, without touching the pixels, as the
- * manual promises.
+ * manual promises. Cells painted from a picture without colour clash (a PNG)
+ * are "native": they have no ink and paper, and those commands leave them.
+ *
+ * The picture store (SCREEN_BUFFER_PXL/ATT of the Z80 engine, the source of
+ * DISPLAY and BLIT) holds either a Spectrum picture (bits + attributes) or a
+ * native one (4 bpp). In mode 0 it lives in VRAM page 1, which is never
+ * shown; in mode 1 the 4 bpp part fills page 1 and the rest is in the pool.
  */
 #include "cyd.h"
 
@@ -21,6 +27,21 @@ int SCR_W = 256, SCR_H = 192, SCR_COLS = 32, SCR_ROWS = 24;
 
 static uint8_t s_bits[384 * 64];    /* 1 bpp shadow, SCR_H rows of SCR_COLS */
 static uint8_t s_attr[48 * 64];     /* attribute per cell */
+static uint8_t s_native[48 * 64];   /* 1: the cell came from a native picture */
+
+#define VRAM1       ((uint8_t *)(uintptr_t)ZXV_VRAM1_BASE)
+#define PAGE_SIZE   (96u * 1024u)
+
+/* The picture store */
+static uint32_t *s_img_pix;         /* 4 bpp, SCR_H rows of SCR_COLS words */
+static uint8_t *s_img_bits;         /* 1 bpp, SCR_H rows of SCR_COLS */
+static uint8_t *s_img_attr;         /* attributes, right after the bits */
+static uint32_t s_vram1_used;
+static int s_img_kind = IMG_SPECTRUM;
+static int s_img_lines, s_img_att_rows;
+static int s_img_flags;
+static uint16_t s_img_palette[16];
+static int s_custom_palette;
 static uint32_t s_exp[256];         /* bit i of a byte -> nibble 7-i set */
 static int s_flash_phase;
 
@@ -38,15 +59,50 @@ void scr_init(int mode)
     } else {
         SCR_W = 256; SCR_H = 192; SCR_COLS = 32; SCR_ROWS = 24;
     }
-    zxv_set_mode(mode);
-    zxv_set_page(0);
+    /* With a loading screen the ROM has already set the mode and shows it:
+     * leave it until the program clears the screen (INIT_WIN). */
+    int keep = (g_meta->flags & CYD_META_F_LOADSCR) && REG8(ZXV_V_MODE) == mode;
+    if (!keep) {
+        zxv_set_mode(mode);
+        zxv_set_page(0);
+    }
     for (int i = 0; i < SCR_H * SCR_COLS; i++)
         s_bits[i] = 0;
-    for (int i = 0; i < SCR_ROWS * SCR_COLS; i++)
+    for (int i = 0; i < SCR_ROWS * SCR_COLS; i++) {
         s_attr[i] = 0x38;
-    vram_guard();
+        s_native[i] = 0;
+    }
+    if (!keep) {
+        vram_guard();
+        for (int i = 0; i < SCR_H * SCR_COLS; i++)
+            VRAM0[i] = 0x77777777u; /* paper 7, like the cleared Spectrum */
+    }
+    /* The picture store */
+    uint32_t pix = (uint32_t)SCR_H * SCR_COLS * 4u;
+    uint32_t sh = (uint32_t)SCR_H * SCR_COLS + (uint32_t)SCR_ROWS * SCR_COLS;
+    s_img_pix = (uint32_t *)(void *)VRAM1;
+    if (pix + sh <= PAGE_SIZE) {
+        s_img_bits = VRAM1 + pix;
+        s_vram1_used = (pix + sh + 0x3FFFu) & ~0x3FFFu;     /* 16 KB slots */
+    } else {
+        s_img_bits = pool_alloc(sh);
+        s_vram1_used = PAGE_SIZE;
+    }
+    s_img_attr = s_img_bits + SCR_H * SCR_COLS;
+    for (uint32_t i = 0; i < sh; i++)
+        s_img_bits[i] = 0;
     for (int i = 0; i < SCR_H * SCR_COLS; i++)
-        VRAM0[i] = 0x77777777u;     /* paper 7, like the cleared Spectrum */
+        s_img_pix[i] = 0;
+}
+
+uint8_t *scr_vram1_free(void)
+{
+    return VRAM1 + s_vram1_used;
+}
+
+uint32_t scr_vram1_free_size(void)
+{
+    return PAGE_SIZE - s_vram1_used;
 }
 
 /*
@@ -107,6 +163,8 @@ void scr_put_byte(int cx, int py, uint8_t bits, uint8_t keep, uint8_t attr)
 
 static void recolour_cell(int cx, int cy)
 {
+    if (s_native[cy * SCR_COLS + cx])
+        return;
     uint8_t a = s_attr[cy * SCR_COLS + cx];
     uint32_t ink = colour_word(attr_ink(a)), pap = colour_word(attr_paper(a));
     int i = cy * 8 * SCR_COLS + cx;
@@ -122,6 +180,7 @@ void scr_put_8x8(int cx, int cy, const uint8_t *glyph, uint8_t attr)
         return;
     vram_guard();
     s_attr[cy * SCR_COLS + cx] = attr;
+    s_native[cy * SCR_COLS + cx] = 0;
     for (int r = 0; r < 8; r++)
         scr_put_byte(cx, cy * 8 + r, glyph[r], 0, attr);
 }
@@ -145,6 +204,7 @@ void scr_clear_rect(int cx, int cy, int w, int h, uint8_t attr)
     for (int y = cy; y < cy + h && y < SCR_ROWS; y++)
         for (int x = cx; x < cx + w && x < SCR_COLS; x++) {
             s_attr[y * SCR_COLS + x] = attr;
+            s_native[y * SCR_COLS + x] = 0;
             int i = y * 8 * SCR_COLS + x;
             for (int r = 0; r < 8; r++, i += SCR_COLS) {
                 s_bits[i] = 0;
@@ -171,8 +231,10 @@ void scr_scroll_up(int cx, int cy, int w, int h)
         }
     }
     for (int y = cy; y < cy + h - 1; y++)
-        for (int x = cx; x < cx + w; x++)
+        for (int x = cx; x < cx + w; x++) {
             s_attr[y * SCR_COLS + x] = s_attr[(y + 1) * SCR_COLS + x];
+            s_native[y * SCR_COLS + x] = s_native[(y + 1) * SCR_COLS + x];
+        }
     for (int x = cx; x < cx + w; x++) {
         uint32_t pap = colour_word(attr_paper(s_attr[(cy + h - 1) * SCR_COLS + x]));
         int i = py1 * SCR_COLS + x;
@@ -207,6 +269,8 @@ void scr_fade_step(int cx, int cy, int w, int h)
     vram_guard();
     for (int y = cy; y < cy + h; y++)
         for (int x = cx; x < cx + w; x++) {
+            if (s_native[y * SCR_COLS + x])
+                continue;
             uint8_t *p = &s_attr[y * SCR_COLS + x];
             uint8_t c = *p, d = 0;
             if (c & 0x07) d |= 0x01;
@@ -236,4 +300,130 @@ void scr_flash_update(void)
         for (int x = 0; x < SCR_COLS; x++)
             if (s_attr[y * SCR_COLS + x] & 0x80)
                 recolour_cell(x, y);
+}
+
+/* ----------------------------------------------------------- pictures -- */
+
+static void set_palette(const uint16_t *pal)
+{
+    volatile uint16_t *p = (volatile uint16_t *)(uintptr_t)ZXV_PALETTE(0);
+    for (int i = 0; i < 16; i++)
+        p[i] = pal[i];
+}
+
+static const uint16_t STD_PALETTE[16] = {
+    0x0000, 0x001B, 0xD800, 0xD81B, 0x06C0, 0x06DB, 0xDEC0, 0xDEDB,
+    0x0000, 0x001F, 0xF800, 0xF81F, 0x07E0, 0x07FF, 0xFFE0, 0xFFFF,
+};
+
+/* PICTURE, first half: the header of the picture; clears the store
+ * (CLS_BUFFER) and says where its data goes and how much room it has. */
+uint8_t *scr_img_prepare(const uint8_t *head, uint32_t *max)
+{
+    s_img_kind = head[0];
+    s_img_lines = head[2] | head[3] << 8;
+    s_img_att_rows = head[4] | head[5] << 8;
+    s_img_flags = head[6];
+    for (int i = 0; i < 16; i++)
+        s_img_palette[i] = (uint16_t)(head[8 + 2 * i] | head[9 + 2 * i] << 8);
+    if (head[1] != SCR_COLS)
+        sys_error(1);
+    uint32_t sh = (uint32_t)SCR_H * SCR_COLS + (uint32_t)SCR_ROWS * SCR_COLS;
+    for (uint32_t i = 0; i < sh; i++)
+        s_img_bits[i] = 0;
+    for (int i = 0; i < SCR_H * SCR_COLS; i++)
+        s_img_pix[i] = 0;
+    if (s_img_kind == IMG_NATIVE) {
+        *max = (uint32_t)SCR_H * SCR_COLS * 4u;
+        return (uint8_t *)s_img_pix;
+    }
+    *max = sh;
+    return s_img_bits;
+}
+
+/* The colours of a native picture: its own palette, or back to those of
+ * always if another picture had changed them. */
+static void native_palette(void)
+{
+    if (s_img_kind != IMG_NATIVE)
+        return;
+    if (s_img_flags & IMG_F_PALETTE) {
+        set_palette(s_img_palette);
+        s_custom_palette = 1;
+    } else if (s_custom_palette) {
+        set_palette(STD_PALETTE);
+        s_custom_palette = 0;
+    }
+}
+
+/* Copies the cells (sx, sy, w, h) of the store to (dx, dy) of the screen. */
+static void copy_cells(int sx, int sy, int w, int h, int dx, int dy, int max_line)
+{
+    for (int y = 0; y < h; y++)
+        for (int r = 0; r < 8; r++) {
+            int sl = (sy + y) * 8 + r, dl = (dy + y) * 8 + r;
+            if (sl >= max_line)
+                continue;
+            for (int x = 0; x < w; x++) {
+                int si = sl * SCR_COLS + sx + x, di = dl * SCR_COLS + dx + x;
+                if (s_img_kind == IMG_NATIVE) {
+                    s_bits[di] = 0;
+                    VRAM0[di] = s_img_pix[si];
+                } else {
+                    s_bits[di] = s_img_bits[si];
+                }
+            }
+        }
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            int di = (dy + y) * SCR_COLS + dx + x;
+            if (s_img_kind == IMG_NATIVE) {
+                s_native[di] = 1;
+                s_attr[di] = ATTR_P;
+            } else {
+                s_native[di] = 0;
+                s_attr[di] = s_img_attr[(sy + y) * SCR_COLS + sx + x];
+                recolour_cell(dx + x, dy + y);
+            }
+        }
+}
+
+/* DISPLAY (COPY_SCREEN): the picture's lines and its attribute rows. The
+ * pixel lines of those rows beyond the picture keep what the screen had, in
+ * the picture's colours, as on the Spectrum. */
+void scr_display(void)
+{
+    int rows = s_img_att_rows;
+    if (rows > SCR_ROWS)
+        rows = SCR_ROWS;
+    int lines = s_img_lines < SCR_H ? s_img_lines : SCR_H;
+    vram_guard();
+    native_palette();
+    if (s_img_kind == IMG_NATIVE) {
+        copy_cells(0, 0, SCR_COLS, rows, 0, 0, lines);
+        return;
+    }
+    for (int i = 0; i < lines * SCR_COLS; i++)
+        s_bits[i] = s_img_bits[i];
+    for (int i = 0; i < rows * SCR_COLS; i++) {
+        s_attr[i] = s_img_attr[i];
+        s_native[i] = 0;
+    }
+    for (int y = 0; y < rows; y++)
+        for (int x = 0; x < SCR_COLS; x++)
+            recolour_cell(x, y);
+}
+
+/* BLIT: copies a rectangle of cells of the store to the screen (the caller
+ * has clipped it like POS_ADJUST/RECT_ADJUST). The whole store is copied
+ * from, not only the picture's lines: the Z80 engine keeps all 192. */
+void scr_blit(int sx, int sy, int w, int h, int dx, int dy)
+{
+    if (sx + w > SCR_COLS) w = SCR_COLS - sx;
+    if (sy + h > SCR_ROWS) h = SCR_ROWS - sy;
+    if (w <= 0 || h <= 0)
+        return;
+    vram_guard();
+    native_palette();
+    copy_cells(sx, sy, w, h, dx, dy, SCR_H);
 }

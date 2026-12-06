@@ -2062,13 +2062,36 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
     codegen.code_extract_declarations(code)
     if len(codegen.externs) > 0:
         sys.exit(_("ERROR: native routines (IMPORT/ASM/CALL) are not supported yet on the zxv target."))
+    mode = args.zxv_mode or 0
+    from cydc_zxv import image_from_csc, image_from_png
+
+    # Pictures: the Spectrum ones as the engine gets them (.csc, already made
+    # with images.json's lines and mirror), and PNGs without colour clash for
+    # the numbers that have no .scr/.csc.
+    images = []
+    try:
+        for b in blocks:
+            if b[0] == "SCR":
+                head, body = image_from_csc(b[3], mode)
+                images.append((b[1], head, body))
+        if args.images_path is not None:
+            have = {n for n, _h, _b in images}
+            for i in range(256):
+                if i in have:
+                    continue
+                png = find_file_any_case(args.images_path, f"{i:03d}.png")
+                if os.path.isfile(png):
+                    with open(png, "rb") as f:
+                        head, body = image_from_png(f.read(), mode, name=os.path.basename(png))
+                    images.append((i, head, body))
+    except (ZxvError, ValueError, OSError) as e:
+        sys.exit(_("ERROR: {e}").format(e=e))
+
     pending = []
-    if blocks:
-        pending.append(_("images and music"))
+    if any(b[0] in ("TRK", "WYZ") for b in blocks):
+        pending.append(_("music"))
     if sfx is not None:
         pending.append(_("sound effects"))
-    if loading_scr is not None:
-        pending.append(_("the loading screen"))
     if pending:
         emit_warning("COMPILER", _("zxv target: {what} are not supported yet and are left out.").format(
             what=", ".join(pending)))
@@ -2088,7 +2111,9 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
             slice_text=force_slice_texts,
             pause_start=args.pause_after_load,
             show_bytecode=args.show_bytecode,
-            mode=args.zxv_mode or 0,
+            mode=mode,
+            images=images,
+            load_scr=loading_scr,
         )
     except ZxvError as e:
         sys.exit(_("ERROR: {e}").format(e=e))

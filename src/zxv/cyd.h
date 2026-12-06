@@ -21,6 +21,7 @@
 /* The "cyd" bank: what the compiler packs besides the bytecode chunks. */
 #define CYD_META_MAGIC      0x31445943u     /* "CYD1" */
 #define CYD_META_VERSION    1
+#define CYD_META_F_LOADSCR  0x01        /* the .zxv carries a loading screen */
 
 typedef struct {
     uint32_t magic;
@@ -46,6 +47,11 @@ typedef struct {
 #define CHUNK_SIZE          (16 * 1024)
 #define MAX_CHUNKS          255
 #define CACHE_SLOTS         8
+#define POOL_SIZE           (120 * 1024)
+#define IMG_HEAD            40      /* picture header (cydc_zxv.py) */
+#define IMG_SPECTRUM        0       /* 1 bpp + attributes, like a .scr */
+#define IMG_NATIVE          1       /* 4 bpp, every pixel its colour */
+#define IMG_F_PALETTE       0x01
 #define ARR_RESIDENT_BANK   0xFE
 #define VM_STACK_SIZE       1024
 #define MAXIMUM_OPTIONS     32
@@ -65,6 +71,8 @@ void chunk_pin(int n);              /* the running chunk: never evicted */
 const uint8_t *data_blob(void);
 uint8_t *arr_pool(void);
 void sys_error(int n) __attribute__((noreturn));
+void *pool_alloc(uint32_t n);
+void img_load(int n);
 void end_program(void) __attribute__((noreturn));
 
 /* timing (main.c): the Spectrum's 50 Hz interrupt, kept from the clock */
@@ -92,6 +100,11 @@ void scr_fill_attr(int cx, int cy, int w, int h, uint8_t attr);
 void scr_put_attr(int cx, int cy, uint8_t attr, uint8_t mask);
 void scr_fade_step(int cx, int cy, int w, int h);
 void scr_flash_update(void);
+uint8_t *scr_vram1_free(void);
+uint32_t scr_vram1_free_size(void);
+uint8_t *scr_img_prepare(const uint8_t *head, uint32_t *max);
+void scr_display(void);
+void scr_blit(int sx, int sy, int w, int h, int dx, int dy);
 
 /* input.c */
 #define KEYPRESS_RIGHT  0x01

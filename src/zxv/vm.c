@@ -369,6 +369,23 @@ static void clamp_rect(int x, int y, int *w, int *h)   /* RECT_ADJUST */
     if (y + *h >= SCR_ROWS) *h = SCR_ROWS - y;
 }
 
+/* BLIT (interpreter.asm): with POP_ALL_BLIT the source is clipped first
+ * (POS_ADJUST, RECT_ADJUST); then the destination: out of the screen, nothing;
+ * else the size is clipped to it. */
+static void blit(int sx, int sy, int w, int h, int dx, int dy, int clip_source)
+{
+    if (clip_source) {
+        clamp_pos(&sx, &sy);
+        clamp_rect(sx, sy, &w, &h);
+    }
+    if (dy > SCR_ROWS - 1 || dx > SCR_COLS - 1)
+        return;
+    clamp_rect(dx, dy, &w, &h);
+    if (w <= 0 || h <= 0)
+        return;
+    scr_blit(sx, sy, w, h, dx, dy);
+}
+
 static void fadeout(int x, int y, int w, int h)
 {
     if (x >= SCR_COLS || y >= SCR_ROWS)
@@ -764,19 +781,40 @@ void vm_run(void)
         case OP_PUSH_SAVE_RESULT: push(s_last_save_result); break;
         case OP_PUSH_IS_DISK: push(1); break;
 
-        /* pictures, music, effects: phases 2 and 3 */
-        case OP_PICTURE_D: case OP_DISPLAY_D: case OP_PICTURE_I: case OP_DISPLAY_I:
+        /* pictures */
+        case OP_PICTURE_D: img_load(fetch()); break;
+        case OP_PICTURE_I: img_load(FLAGS[fetch()]); break;
+        case OP_POP_PICTURE: img_load(pop()); break;
+        case OP_DISPLAY_D: if (fetch()) scr_display(); break;
+        case OP_DISPLAY_I: if (FLAGS[fetch()]) scr_display(); break;
+        case OP_POP_DISPLAY: if (pop()) scr_display(); break;
+        case OP_BLIT:
+            a = fetch(); b = fetch(); c = fetch(); d = fetch();     /* x y w h */
+            blit(a, b, c, d, fetch(), fetch(), 0);
+            break;
+        case OP_POP_BLIT: {
+            a = fetch(); b = fetch(); c = fetch(); d = fetch();
+            int dy = peek_stack(0), dx = peek_stack(1);
+            drop(2);
+            blit(a, b, c, d, dx, dy, 0);
+            break;
+        }
+        case OP_POP_ALL_BLIT: {
+            int dy = peek_stack(0), dx = peek_stack(1);
+            d = peek_stack(2); c = peek_stack(3); b = peek_stack(4); a = peek_stack(5);
+            drop(6);
+            blit(a, b, c, d, dx, dy, 1);
+            break;
+        }
+
+        /* music, effects: phase 3 */
         case OP_SFX_D: case OP_SFX_I: case OP_TRACK_D: case OP_TRACK_I:
         case OP_PLAY_D: case OP_PLAY_I: case OP_LOOP_D: case OP_LOOP_I:
             fetch();
             break;
-        case OP_POP_PICTURE: case OP_POP_DISPLAY: case OP_POP_SFX: case OP_POP_TRACK:
-        case OP_POP_PLAY: case OP_POP_LOOP:
+        case OP_POP_SFX: case OP_POP_TRACK: case OP_POP_PLAY: case OP_POP_LOOP:
             pop();
             break;
-        case OP_BLIT: s_pc += 6; break;
-        case OP_POP_BLIT: s_pc += 4; drop(2); break;
-        case OP_POP_ALL_BLIT: drop(6); break;
 
         case OP_EXTERN:
             s_pc += 4;
