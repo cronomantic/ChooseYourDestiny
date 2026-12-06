@@ -9,6 +9,7 @@ Each script launched by a .cmd of the package is loaded here with the embedded
 Python, from another working folder, without running its main code.
 """
 
+import os
 import subprocess
 import unittest
 from pathlib import Path
@@ -27,7 +28,9 @@ SCRIPTS = [
 ]
 
 
-@unittest.skipUnless(PYTHON.is_file(), "no embedded Python (Windows package only)")
+# dist/python is in the repo on every system, but only runs on Windows.
+@unittest.skipUnless(os.name == "nt" and PYTHON.is_file(),
+                     "the embedded Python of the Windows package only runs on Windows")
 class TestEmbeddedPythonImports(unittest.TestCase):
     def test_scripts_load(self):
         for script in SCRIPTS:
