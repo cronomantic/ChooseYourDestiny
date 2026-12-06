@@ -785,9 +785,19 @@ void vm_run(void)
         case OP_SFX_I: snd_sfx(FLAGS[fetch()]); break;
         case OP_POP_SFX: snd_sfx(pop()); break;
 
-        case OP_EXTERN:
-            s_pc += 4;
-            sys_error(6);       /* TODO phase 4: the native routines in C */
+        case OP_EXTERN: {
+            /* [bank, lo, hi, as value]: the compiler sets bank NATIVE_BANK
+             * and the index of the routine in the bank "nat" (natives.c). */
+            uint8_t bank = fetch();
+            uint16_t index = fetch16();
+            uint8_t as_value = fetch();
+            if (bank != NATIVE_BANK)
+                sys_error(6);
+            uint8_t a = native_call(index);
+            if (as_value == 1)
+                push(a);
+            break;
+        }
 
         default:
             sys_error(6);

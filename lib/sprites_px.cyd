@@ -82,6 +82,7 @@ LABEL sprRestore : CALL nat_sprrestore : RETURN
        imagen (SCREEN_BUFFER_PXL) guarda cada fila de caracteres en una pagina
        de 256 bytes: fila*256 + linea*32 + columna. --- */
 ASM sprcore EXPORTS nat_sprdraw, nat_sprxor, nat_sprsave, nat_sprrestore
+; zxv-native: sprites_px   (el target zxv usa sus rutinas en C del runtime, src/zxv/natives.c)
 
 SPR_P           EQU FLAGS+200   ; sprX
 SPR_SLOTS       EQU 4           ; huecos de sprSave / sprRestore

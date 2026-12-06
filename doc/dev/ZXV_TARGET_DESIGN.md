@@ -141,7 +141,7 @@ Lo que **no** migra:
 
 Las librerias de `lib/` si migran, sin cambiar sus ficheros (§5.3).
 
-### 5.3 Las librerias de `lib/`: nucleos nativos en el runtime (propuesta)
+### 5.3 Las librerias de `lib/`: nucleos nativos en el runtime (hecho, §10.1d)
 
 `math16_32`, `strings`, `sprites` y `sprites_px` llaman a rutinas Z80 de un
 bloque `ASM ... EXPORTS` con `CALL nat_xxx`. La ABI de `OP_EXTERN`
@@ -292,7 +292,7 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - **Arnes para el PC**: `make host` compila el mismo runtime con un SDK
   simulado (`src/zxv/host/`): `build/cyd_host.exe juego.zxv salida.ppm
   "w500 ENTER"`. Tiempo simulado, teclas por guion, pantalla en PPM.
-- **Pendiente**: WyzTracker y rutinas nativas (`CALL` da el error 6).
+- **Pendiente** entonces: WyzTracker (fase 3) y rutinas nativas (fase 4).
 
 ### 10.1b Fase 2 (hecha, 6 dic 2026)
 
@@ -356,6 +356,48 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
   las del port en C registro a registro: tres canciones reales, 9.000 pasos
   (3 minutos) cada una, sin una diferencia. ZEsarUX no sirvio para esto: parar en cada
   interrupcion por ZRCP cuesta unos 30 s por paso.
+
+### 10.1d Fase 4 (hecha, 6 dic 2026)
+
+- **Nucleos de `lib/` en C** (`src/zxv/natives.c`): las 15 rutinas de
+  `math16_32`, las 5 de `strings` y las 4 de `sprites` y de `sprites_px`,
+  cada una paso a paso como su Z80, sobre `FLAGS` y con los mismos efectos
+  secundarios (lo que `mul32`/`mul1632`/`div32` dejan en A, B y C, la
+  division entre 0, el buffer de digitos de `print`, el bit alto que pierde
+  el resto de `div32`). Una cadena que pasaria de `FLAGS+255` se corta ahi
+  (en el Z80 seguiria por la memoria del motor).
+- **Sprites sobre la sombra** (§5.2): cada byte nuevo se escribe con los
+  colores de su celda y deja intactos los pixeles que el sprite no toca;
+  `sprAttr` cambia el atributo de la celda y la recolorea entera, como la
+  ULA (el *color clash* es el mismo que en el Spectrum). `sprSave` guarda de
+  cada celda las palabras de 4 bpp que se ven, su sombra, su atributo y la
+  marca de celda nativa, asi que `sprRestore` devuelve tambien el fondo de
+  una PNG. Mismos huecos y limites (4 huecos de 8 o 12 caracteres, `sprErr`).
+  En modo 1 se recorta a 64 x 48 caracteres.
+- **Como se resuelve un `CALL`**: cada bloque `ASM` de las librerias lleva
+  la marca `; zxv-native: <libreria>` (un comentario: el Spectrum no cambia).
+  En el target `zxv` el compilador no ensambla nada: busca la marca del
+  bloque que exporta el nombre y apunta el `CALL` a `NATIVE_BANK` (`0xFD`)
+  con un indice en el banco `nat`, la lista de nombres `libreria:rutina` que
+  usa la aventura. El runtime la resuelve contra su tabla al arrancar.
+  Distinto de la propuesta (resolver solo por el nombre de `EXPORTS`): asi
+  un bloque `ASM` del autor que exporte por casualidad `nat_add16` da error
+  en vez de recibir en silencio la version en C. Un bloque sin la marca
+  (codigo Z80 del autor, `IMPORT`) es un error de compilacion claro. Si el
+  autor copia y modifica una libreria conservando la marca, ZX-V usa la
+  version en C de siempre, no la suya.
+- **Verificado contra el Spectrum** (ZEsarUX, 48k; las 256 variables y la
+  pantalla): programas aleatorios de `math16_32` (3, unas 60 operaciones
+  cada uno, con division entre 0 y valores limite), de `strings` (3) y de
+  `sprites` y `sprites_px` (3 de cada, 70 operaciones sobre el escenario de
+  los ejemplos: recortes por la derecha y por abajo, `sprPY`/`sprPX` al
+  pixel, `sprAttr`, huecos que no existen o no caben). Variables identicas
+  en todos; pantalla identica salvo la viñeta animada de `WAITKEY`. En el
+  emulador de ZX-V, los ejemplos `sprites_px` y `math_library`.
+- **Pruebas**: `tests/test_zxv.py` (`test_math16_32`, `test_strings`,
+  `test_sprites`, `test_sprites_px`, contra Python y contra el dibujo
+  esperado, sin ZEsarUX). Las de sprites compilan una vez por libreria: el
+  ZX0 en Python de dos `.scr` cuesta unos 45 s.
 
 ### 10.2 Verificado
 

@@ -76,6 +76,7 @@ RETURN
 /* --- Nucleo nativo (Z80). El buffer vive en FLAGS+stBase; las rutinas leen
        stBase/stLen/stB2 y escriben stRes. Entra con DE=FLAGS. --- */
 ASM strcore EXPORTS nat_strClear, nat_strLen, nat_strPrint, nat_strCopy, nat_strCmp
+; zxv-native: strings   (el target zxv usa sus rutinas en C del runtime, src/zxv/natives.c)
 
 nat_strClear:
     ld hl, FLAGS

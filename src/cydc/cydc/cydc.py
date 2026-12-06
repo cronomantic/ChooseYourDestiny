@@ -2063,9 +2063,6 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
     _ = gettext.gettext
     from cydc_zxv import build_zxv, ZxvError
 
-    codegen.code_extract_declarations(code)
-    if len(codegen.externs) > 0:
-        sys.exit(_("ERROR: native routines (IMPORT/ASM/CALL) are not supported yet on the zxv target."))
     mode = args.zxv_mode or 0
     from cydc_zxv import image_from_png
 

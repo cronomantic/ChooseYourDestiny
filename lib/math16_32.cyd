@@ -64,6 +64,7 @@ LABEL print32 : CALL nat_print32 : RETURN
 /* --- Nucleo nativo (Z80). Entra con DE=FLAGS; opera sobre las variables por
        su direccion absoluta (FLAGS+n). Verificado contra Python. --- */
 ASM mathcore EXPORTS nat_add16, nat_add32, nat_sub16, nat_sub32, nat_cmp16, nat_cmp32, nat_shl16, nat_shl32, nat_shr16, nat_shr32, nat_mul32, nat_mul1632, nat_div32, nat_print16, nat_print32
+; zxv-native: math16_32   (el target zxv usa sus rutinas en C del runtime, src/zxv/natives.c)
 
 /* ---- 16-bit (bytes bajos) ---- */
 nat_add16:

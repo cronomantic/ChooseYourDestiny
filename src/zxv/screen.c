@@ -481,3 +481,75 @@ void scr_blit(int sx, int sy, int w, int h, int dx, int dy)
     native_palette();
     copy_cells(sx, sy, w, h, dx, dy, SCR_H);
 }
+
+/* ------------------------------------------------- for the libraries -- */
+
+/* The sprites of lib/ (natives.c) work on the Spectrum's screen: these give
+ * them its bytes of 8 pixels and its cells, on the shadow. */
+uint8_t scr_bits_get(int cx, int py)
+{
+    if (cx < 0 || cx >= SCR_COLS || py < 0 || py >= SCR_H)
+        return 0;
+    return s_bits[py * SCR_COLS + cx];
+}
+
+/* New bits for the pixels not in `keep`, in the colours of their cell. */
+void scr_bits_set(int cx, int py, uint8_t v, uint8_t keep)
+{
+    if (cx < 0 || cx >= SCR_COLS || py < 0 || py >= SCR_H)
+        return;
+    scr_put_byte(cx, py, v, keep, s_attr[(py >> 3) * SCR_COLS + cx]);
+}
+
+/* An attribute for a cell, the whole cell in its colours (as the ULA). */
+void scr_attr_set(int cx, int cy, uint8_t a)
+{
+    if (cx < 0 || cx >= SCR_COLS || cy < 0 || cy >= SCR_ROWS)
+        return;
+    s_attr[cy * SCR_COLS + cx] = a;
+    s_native[cy * SCR_COLS + cx] = 0;
+    recolour_cell(cx, cy);
+}
+
+/* What sprSave keeps of a cell row, to put it back exactly: the 8 lines of
+ * pixels as they are seen (4 bpp), their bits, the attribute and the flag. */
+void scr_cell_save(int cx, int cy, uint32_t *words, uint8_t *bits, uint8_t *attr, uint8_t *native)
+{
+    int i = cy * 8 * SCR_COLS + cx;
+    for (int r = 0; r < 8; r++, i += SCR_COLS) {
+        words[r] = VRAM0[i];
+        bits[r] = s_bits[i];
+    }
+    *attr = s_attr[cy * SCR_COLS + cx];
+    *native = s_native[cy * SCR_COLS + cx];
+}
+
+void scr_cell_restore(int cx, int cy, const uint32_t *words, const uint8_t *bits, uint8_t attr,
+                      uint8_t native)
+{
+    int i = cy * 8 * SCR_COLS + cx;
+    for (int r = 0; r < 8; r++, i += SCR_COLS) {
+        VRAM0[i] = words[r];
+        s_bits[i] = bits[r];
+    }
+    s_attr[cy * SCR_COLS + cx] = attr;
+    s_native[cy * SCR_COLS + cx] = native;
+}
+
+/* The picture store as the Spectrum's SCREEN_BUFFER: a byte of pixels at
+ * line y, column x (linear, SCR_COLS per line), and an attribute. */
+uint8_t img_bits_get(int x, int y)
+{
+    int i = y * SCR_COLS + x;
+    if (i < 0 || i >= SCR_H * SCR_COLS)
+        return 0;
+    return s_img_kind == IMG_SPECTRUM ? s_img_bits[i] : 0;
+}
+
+uint8_t img_attr_get(int x, int y)
+{
+    int i = y * SCR_COLS + x;
+    if (i < 0 || i >= SCR_ROWS * SCR_COLS)
+        return 0;
+    return s_img_attr[i];
+}

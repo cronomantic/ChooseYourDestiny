@@ -315,6 +315,7 @@ int main(void)
     snd_init();
     scr_init(g_meta->mode);
     preload_chunks();
+    natives_init();
 
     border(0);
     if (g_meta->pause_start != 0xFFFF) {

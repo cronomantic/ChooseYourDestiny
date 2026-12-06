@@ -51,6 +51,7 @@ typedef struct {
 #define CACHE_SLOTS         8
 #define POOL_SIZE           (120 * 1024)
 #define IMG_HEAD            40      /* picture header (cydc_zxv.py) */
+#define NATIVE_BANK         0xFD    /* OP_EXTERN to a routine of natives.c */
 #define IMG_SPECTRUM        0       /* 1 bpp + attributes, like a .scr */
 #define IMG_NATIVE          1       /* 4 bpp, every pixel its colour */
 #define IMG_F_PALETTE       0x01
@@ -109,6 +110,19 @@ uint8_t *scr_img_prepare(const uint8_t *head, uint32_t *max);
 int scr_img_csc(const uint8_t *csc, uint32_t len);
 void scr_display(void);
 void scr_blit(int sx, int sy, int w, int h, int dx, int dy);
+
+uint8_t scr_bits_get(int cx, int py);
+void scr_bits_set(int cx, int py, uint8_t v, uint8_t keep);
+void scr_attr_set(int cx, int cy, uint8_t a);
+void scr_cell_save(int cx, int cy, uint32_t *words, uint8_t *bits, uint8_t *attr, uint8_t *native);
+void scr_cell_restore(int cx, int cy, const uint32_t *words, const uint8_t *bits, uint8_t attr,
+                      uint8_t native);
+uint8_t img_bits_get(int x, int y);
+uint8_t img_attr_get(int x, int y);
+
+/* natives.c */
+void natives_init(void);
+uint8_t native_call(int index);
 
 /* input.c */
 #define KEYPRESS_RIGHT  0x01

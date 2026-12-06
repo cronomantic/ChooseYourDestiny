@@ -349,6 +349,151 @@ class TestHostRuntime(unittest.TestCase):
         for x in range(32):
             self.assertEqual(scr[0][x], std[x % 16])
 
+    # -- the native routines of lib/ (src/zxv/natives.c) -------------------
+
+    def run_flags(self, source, wd, *extra):
+        zxv = _build(source, wd, *extra)
+        out = os.path.join(wd, "s.ppm")
+        subprocess.run([str(HOST), zxv, out, "w300"], capture_output=True, timeout=120)
+        return Path(out + ".flags").read_bytes(), _screen(out)
+
+    def test_math16_32(self):
+        """The C core of lib/math16_32.cyd against Python, side effects
+        included (what mul and div leave in A, B and C, division by 0)."""
+        rnd = random.Random(7)
+        lit = lambda v: "{" + ", ".join(str(v >> (8 * i) & 255) for i in range(4)) + "}"
+        cases = [(op, rnd.randrange(1 << 32), rnd.randrange(1 << 32))
+                 for op in ("add32", "sub32", "add16", "sub16", "mul32", "mul1632", "div32", "cmp32")
+                 ]
+        cases += [("div32", 123456789, 0), ("div32", 1000, 7), ("cmp16", 0x1234FFFF, 0x9999FFFF),
+                  ("shl32", 0x80000001, 0), ("shr16", 0x00010003, 0)]
+        lines = ['[[ INCLUDE LIB "math16_32.cyd"'] + [f"DECLARE {i} AS r{i}" for i in range(0, 200, 13)]
+        for k, (op, a, b) in enumerate(cases):
+            lines.append(f"SET mlA0 TO {lit(a)} : SET mlB0 TO {lit(b)} : GOSUB {op}")
+            lines.append(f"SET r{k * 13} TO {{@mlA0, @mlA1, @mlA2, @mlA3, @mlB0, @mlB1, @mlB2, @mlB3,"
+                         " @mlC0, @mlC1, @mlC2, @mlC3, @mlCmp}")
+        lines.append("SET mlA0 TO {210, 2, 150, 73} : GOSUB print32 : WAITKEY ]]")
+        with tempfile.TemporaryDirectory() as wd:
+            flags, _ = self.run_flags("\n".join(lines), wd)
+        M = 0xFFFFFFFF
+        for k, (op, a, b) in enumerate(cases):
+            c, cmp = 0, None
+            if op == "add32": a = (a + b) & M
+            elif op == "sub32": a = (a - b) & M
+            elif op == "add16": a = (a & ~0xFFFF) | ((a + b) & 0xFFFF)
+            elif op == "sub16": a = (a & ~0xFFFF) | ((a - b) & 0xFFFF)
+            elif op == "mul32": a, b, c = 0, 0, (a * b) & M
+            elif op == "mul1632": a, b, c = (a & 0xFFFF) << 16, b & ~0xFFFF, (a & 0xFFFF) * (b & 0xFFFF)
+            elif op == "div32": a, c = (M, a) if b == 0 else (a // b, a % b)
+            elif op == "cmp32": cmp = (a > b) - (a < b) + 1
+            elif op == "cmp16": cmp = ((a & 0xFFFF) > (b & 0xFFFF)) - ((a & 0xFFFF) < (b & 0xFFFF)) + 1
+            elif op == "shl32": a = (a << 1) & M
+            elif op == "shr16": a = (a & ~0xFFFF) | ((a & 0xFFFF) >> 1)
+            got = flags[k * 13 : k * 13 + 13]
+            want = struct.pack("<III", a, b, c)
+            self.assertEqual(got[:4], want[:4], f"{op} A")
+            self.assertEqual(got[4:8], want[4:8], f"{op} B")
+            if op in ("mul32", "mul1632", "div32"):
+                self.assertEqual(got[8:12], want[8:12], f"{op} C")
+            if cmp is not None:
+                self.assertEqual(got[12], cmp, op)
+        # print32 of 1234567890: its digits in 224.., least significant first.
+        self.assertEqual(flags[234], 10)
+        self.assertEqual(list(flags[224:234]), [0, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+
+    def test_strings(self):
+        src = """[[ INCLUDE LIB "strings.cyd"
+DECLARE 0 AS s1 : DECLARE 20 AS s2 : DECLARE 100 AS r0 : DECLARE 101 AS r1
+DECLARE 102 AS r2 : DECLARE 103 AS r3 : DECLARE 104 AS r4
+SET s1 TO {72, 79, 76, 65, 0, 88} : SET stBase TO 0 : SET stLen TO 10
+GOSUB strLen : SET r0 TO @stRes
+SET stB2 TO 20 : GOSUB strCopy : GOSUB strCmp : SET r1 TO @stRes
+SET 22 TO 77 : GOSUB strCmp : SET r2 TO @stRes
+SET stBase TO 20 : SET stB2 TO 0 : GOSUB strCmp : SET r3 TO @stRes
+SET stLen TO 3 : GOSUB strClear : SET stLen TO 10 : GOSUB strLen : SET r4 TO @stRes
+SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
+        with tempfile.TemporaryDirectory() as wd:
+            flags, scr = self.run_flags(src, wd)
+        self.assertEqual(list(flags[100:105]), [4, 1, 0, 2, 0])
+        self.assertEqual(list(flags[20:26]), [0, 0, 0, 65, 0, 88])
+        self.assertTrue(any(scr[y][x] != scr[0][255] for y in range(8) for x in range(32)))
+
+    def sprite_screens(self, lib, scenarios):
+        """A background (picture 0: paper 7, a stripe of ink every other
+        line) and a sheet (picture 1: cell (0,0) a sprite, (0,1) its mask,
+        attribute ink 2 paper 1). Compiled once (the pictures' ZX0 takes a
+        while in Python); key k runs scenarios[k - 1], key 0 nothing. Gives
+        [(flags, screen)] for 0 and each scenario."""
+        bg = bytearray(6144) + bytearray([0x38] * 768)
+        for y in range(0, 192, 2):
+            third, rest = divmod(y, 64)
+            crow, prow = divmod(rest, 8)
+            for x in range(32):
+                bg[third * 2048 + prow * 256 + crow * 32 + x] = 0x0F
+        sheet = bytearray(6144) + bytearray([0x0A] * 768)
+        for line in range(8):
+            sheet[line * 256] = 0x3C                   # the sprite, at (0, 0)
+            sheet[line * 256 + 32] = 0x7E              # its mask, at (0, 1)
+        src = [f'[[ INCLUDE LIB "{lib}.cyd"', "BORDER 0 : PICTURE 0 : DISPLAY 1 : PICTURE 1",
+               "SET sprX TO 0 : SET sprY TO 0 : SET sprW TO 1 : SET sprH TO 1",
+               "SET sprMX TO 0 : SET sprMY TO 1 : DECLARE 9 AS key : SET key TO INKEY()"]
+        src += [f"IF @key = {49 + k} THEN GOSUB s{k} ENDIF" for k in range(len(scenarios))]
+        src.append("LABEL f : WAIT 1 : GOTO f")
+        src += [f"LABEL s{k} : {steps} : RETURN" for k, steps in enumerate(scenarios)]
+        out = []
+        with tempfile.TemporaryDirectory() as wd:
+            img = Path(wd) / "IMAGES"
+            img.mkdir()
+            (img / "000.scr").write_bytes(bytes(bg))
+            (img / "001.scr").write_bytes(bytes(sheet))
+            zxv = _build("\n".join(src) + " ]]", wd, "-img", str(img))
+            for k in range(len(scenarios) + 1):
+                ppm = os.path.join(wd, f"s{k}.ppm")
+                subprocess.run([str(HOST), zxv, ppm, f"{k} w300"], capture_output=True, timeout=120)
+                out.append((Path(ppm + ".flags").read_bytes(), _screen(ppm)))
+        return out
+
+    def test_sprites(self):
+        (_, plain), (_, drawn), (flags, saved), (_, xored) = self.sprite_screens("sprites", [
+            # Draw at (5, 5) + 3 lines, with its colours.
+            "SET sprDX TO 5 : SET sprDY TO 5 : SET sprPY TO 3 : SET sprAttr TO 1 : GOSUB sprDraw",
+            # Save, draw, restore; slot 4 doesn't exist.
+            "SET sprDX TO 30 : SET sprDY TO 22 : SET sprPY TO 5 : SET sprW TO 3 : SET sprAttr TO 1 : "
+            "GOSUB sprSave : GOSUB sprDraw : GOSUB sprRestore : SET 0 TO @sprErr : "
+            "SET sprSlot TO 4 : GOSUB sprSave : SET 1 TO @sprErr",
+            # XOR twice.
+            "SET sprDX TO 3 : SET sprDY TO 3 : GOSUB sprXor : GOSUB sprXor"])
+        white, black = cydc_zxv.STD_RGB[7], cydc_zxv.STD_RGB[0]
+        ink, paper = cydc_zxv.STD_RGB[2], cydc_zxv.STD_RGB[1]
+        self.assertEqual(plain[1][0], white)
+        self.assertEqual(plain[0][4], black)
+        # The cell where most of it falls, row (43 + 4) / 8 = 5, takes ink 2
+        # paper 1; mask 7E, sprite 3C.
+        self.assertEqual([drawn[43][40 + i] for i in range(8)],
+                         [paper, paper, ink, ink, ink, ink, paper, paper])
+        # Outside the mask the background stays, in the cell's new colours.
+        self.assertEqual(drawn[44][40], paper)
+        self.assertEqual(drawn[44][47], ink)
+        self.assertEqual(drawn[39][41], plain[39][41])  # the cell above: untouched
+        self.assertEqual(saved, plain)
+        self.assertEqual((flags[0], flags[1]), (0, 2))
+        self.assertEqual(xored, plain)
+
+    def test_sprites_px(self):
+        """sprites_px: the X to the pixel, the sprite shifted into a column
+        more; most of it in the next cell when the shift is 4 or more."""
+        (_, plain), (_, drawn), (_, saved) = self.sprite_screens("sprites_px", [
+            "SET sprDX TO 5 : SET sprPX TO 5 : SET sprDY TO 5 : SET sprAttr TO 1 : GOSUB sprDraw",
+            "SET sprDX TO 31 : SET sprPX TO 3 : SET sprDY TO 1 : SET sprW TO 2 : "
+            "GOSUB sprSave : GOSUB sprDraw : GOSUB sprRestore"])
+        ink, paper = cydc_zxv.STD_RGB[2], cydc_zxv.STD_RGB[1]
+        white, black = cydc_zxv.STD_RGB[7], cydc_zxv.STD_RGB[0]
+        # Mask 7E and sprite 3C at x = 45: mask 46..51, sprite 47..50. Cell 5
+        # keeps its colours (black on white), cell 6 takes the sprite's.
+        self.assertEqual([drawn[41][x] for x in range(44, 52)],
+                         [white, white, white, black, ink, ink, ink, paper])
+        self.assertEqual(saved, plain)
+
 
 if __name__ == "__main__":
     unittest.main()
