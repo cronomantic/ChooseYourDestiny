@@ -441,7 +441,9 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
   con expresion...): se arreglan en esa misma rama. El runtime C ya hace lo
   que hara la 1.7.1 (`FADEOUT` recortado, `WINDOW`/`CHARSET` recalculan el
   margen del retroceso, `COMPARE_GAME_ID` de 16 bytes, `OPTION` sin viñeta
-  en la posicion del cursor, `DISPLAY` sin `PICTURE` no hace nada).
+  en la posicion del cursor, `DISPLAY` sin `PICTURE` no hace nada, `BACKSPACE` no baja
+  de 0 las lineas impresas y `CHOOSE IF WAIT` empieza con la viñeta de
+  seleccion).
 - **Arnes de ZEsarUX y sesiones en paralelo**: usa el puerto 10000 fijo; dos
   sesiones a la vez se pisan (se lee el programa de la otra). El script de
   comparacion de este trabajo usa el 10077.

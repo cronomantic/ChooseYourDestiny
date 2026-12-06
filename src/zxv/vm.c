@@ -641,7 +641,7 @@ void vm_run(void)
             g_selected_option = g_default_option;
             if (!g_num_options)
                 sys_error(3);
-            print_selected_option_bullet(NO_SELECTED_BULLET);
+            print_selected_option_bullet(SELECTED_BULLET);   /* 1.7.1 */
             int timed_out = 0;
             for (;;) {
                 int r = menu_move(inkey_menu());

@@ -486,7 +486,8 @@ void backspace(void)
         if (y == 0 || y - 1 < W.min_y)
             break;
         y--;
-        W.printed_lines--;
+        if (W.printed_lines)        /* 1.7.1: not below 0 (after AT, CLEAR...) */
+            W.printed_lines--;
         a = s_max_x_backspace;
     }
     W.pos_x = x;
