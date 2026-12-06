@@ -20,7 +20,7 @@ CFLAGS  := -march=$(MARCH) -mabi=ilp32 -O2 -g -Wall -Wextra -std=gnu11 \
 LDFLAGS := -nostdlib -nostartfiles -static -T $(ZXV_SDK)/zxv.ld -Wl,--gc-sections \
            -Wl,--no-warn-rwx-segments
 
-SOURCES := main.c vm.c text.c screen.c input.c
+SOURCES := main.c vm.c text.c screen.c input.c zx0.c
 SDK_SRC := $(ZXV_SDK)/crt0.S $(ZXV_SDK)/zxvlib.c $(ZXV_SDK)/zxvbank.c
 
 all: build/cyd_zxv.zxv

@@ -20,8 +20,10 @@ Banks:
     arr     the initial pool of the DIM arrays (moved out of the bytecode, so
             their writes survive a chunk leaving the cache)
     data    the DATA blob
-    iN, dN  picture N: its 40-byte header and its data, in the layout of the
-            runtime's picture store (so it loads straight into it)
+    sN      Spectrum picture N: the engine's .csc as it is (the runtime
+            decompresses it with its own ZX0, like IMG_LOAD)
+    iN, dN  native picture N (a PNG): its 40-byte header and its data, in the
+            layout of the runtime's picture store (so it loads straight into it)
 
 The layout of the meta block is cyd_meta in src/zxv/cyd.h: keep both in step.
 """
@@ -197,46 +199,6 @@ def geometry(mode):
     return (64, 384, 48) if mode == 1 else (32, 192, 24)
 
 
-def _rev8(b):
-    b = ((b & 0xF0) >> 4) | ((b & 0x0F) << 4)
-    b = ((b & 0xCC) >> 2) | ((b & 0x33) << 2)
-    return ((b & 0xAA) >> 1) | ((b & 0x55) << 1)
-
-
-def image_from_csc(csc, mode):
-    """(header, data) of a Spectrum picture given as the engine's .csc: the
-    same pixels and attributes the Spectrum gets (IMG_LOAD in
-    screen_manager_tape.asm, mirror included), in the runtime's layout."""
-    from cydc_zx0d import decompress_at
-
-    lines = csc[2]
-    att = csc[3]
-    mirror = bool(att & 0x80)
-    att_rows = att & 0x7F
-    pix, pos = decompress_at(csc, 4)
-    attrs, _ = decompress_at(csc, pos)
-    pix = bytearray(pix[: 32 * 192].ljust(32 * 192, b"\0"))
-    attrs = bytearray(attrs[: 32 * 24].ljust(32 * 24, b"\0"))
-    if mirror:
-        for y in range(lines):
-            row = pix[y * 32 : y * 32 + 32]
-            for i in range(16):
-                pix[y * 32 + 31 - i] = _rev8(row[i])
-        for y in range(att_rows):
-            row = attrs[y * 32 : y * 32 + 32]
-            for i in range(16):
-                attrs[y * 32 + 31 - i] = row[i]
-    cols, height, rows = geometry(mode)
-    bits = bytearray(height * cols)
-    for y in range(192):
-        bits[y * cols : y * cols + 32] = pix[y * 32 : y * 32 + 32]
-    cells = bytearray(rows * cols)
-    for y in range(24):
-        cells[y * cols : y * cols + 32] = attrs[y * 32 : y * 32 + 32]
-    head = struct.pack("<BBHHBB32s", IMG_SPECTRUM, cols, lines, att_rows, 0, 0, b"\0" * 32)
-    return head, bytes(bits) + bytes(cells)
-
-
 def _std_index(rgb):
     """The colour of always that rgb is, or None. Accepts the usual Spectrum
     palettes: each channel off (up to 0x40) or on, all lit ones at the same
@@ -347,9 +309,11 @@ def array_pool(codegen, chunks):
 
 
 def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_start,
-              show_bytecode=False, mode=0, runtime=None, images=(), load_scr=None):
-    """images: (number, header, data) of each picture (image_from_csc,
-    image_from_png); load_scr: the .scr of the loading screen, or None."""
+              show_bytecode=False, mode=0, runtime=None, images=(), csc_images=(),
+              load_scr=None):
+    """csc_images: (number, .csc bytes) of each Spectrum picture; images:
+    (number, header, data) of each native one (image_from_png); load_scr: the
+    .scr of the loading screen, or None."""
     """Generate the bytecode for ZX-V and write the .zxv. Returns a summary
     dict (chunks, sizes) for the messages."""
     # Chunks addressed from 0, as on MLD: a label is [chunk, address] and the
@@ -390,6 +354,8 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         items.append(("arr", arr))
     if data:
         items.append(("data", data))
+    for n, csc in csc_images:
+        items.append((f"s{n}", bytes(csc)))
     for n, head, body in images:
         items.append((f"i{n}", head))
         items.append((f"d{n}", body))

@@ -316,8 +316,8 @@ static const uint16_t STD_PALETTE[16] = {
     0x0000, 0x001F, 0xF800, 0xF81F, 0x07E0, 0x07FF, 0xFFE0, 0xFFFF,
 };
 
-/* PICTURE, first half: the header of the picture; clears the store
- * (CLS_BUFFER) and says where its data goes and how much room it has. */
+/* PICTURE of a native picture (a PNG), first half: its header; clears the
+ * store and says where its data goes and how much room it has. */
 uint8_t *scr_img_prepare(const uint8_t *head, uint32_t *max)
 {
     s_img_kind = head[0];
@@ -339,6 +339,60 @@ uint8_t *scr_img_prepare(const uint8_t *head, uint32_t *max)
     }
     *max = sh;
     return s_img_bits;
+}
+
+static uint8_t rev8(uint8_t b)
+{
+    b = (uint8_t)((b & 0xF0) >> 4 | (b & 0x0F) << 4);
+    b = (uint8_t)((b & 0xCC) >> 2 | (b & 0x33) << 2);
+    return (uint8_t)((b & 0xAA) >> 1 | (b & 0x55) << 1);
+}
+
+/* PICTURE of a Spectrum picture: IMG_LOAD of screen_manager_tape.asm with
+ * the engine's .csc as it is: [size(2)][lines][attribute rows | mirror bit]
+ * [ZX0 pixels: 32 bytes per line, linear][ZX0 attributes]. Clears the store
+ * (CLS_BUFFER), decompresses, and rebuilds the right half of a mirrored one. */
+int scr_img_csc(const uint8_t *csc, uint32_t len)
+{
+    if (len < 6)
+        return -1;
+    int lines = csc[2], att = csc[3];
+    int rows = att & 0x7F;
+    uint32_t sh = (uint32_t)SCR_H * SCR_COLS + (uint32_t)SCR_ROWS * SCR_COLS;
+    for (uint32_t i = 0; i < sh; i++)
+        s_img_bits[i] = 0;
+    /* Decompress into the (unused) 4 bpp part of the store, then place it
+     * with the store's width: 32 columns in mode 0, 64 in mode 1. */
+    uint8_t *tmp = (uint8_t *)s_img_pix;
+    for (int i = 0; i < 32 * 192 + 32 * 24; i++)
+        tmp[i] = 0;
+    uint32_t used;
+    if (zx0_decompress(csc + 4, len - 4, tmp, 32 * 192, &used) < 0)
+        return -1;
+    if (zx0_decompress(csc + 4 + used, len - 4 - used, tmp + 32 * 192, 32 * 24, NULL) < 0)
+        return -1;
+    uint8_t *pix = tmp, *attrs = tmp + 32 * 192;
+    if (att & 0x80) {
+        for (int y = 0; y < lines && y < 192; y++)
+            for (int i = 0; i < 16; i++)
+                pix[y * 32 + 31 - i] = rev8(pix[y * 32 + i]);
+        for (int y = 0; y < rows && y < 24; y++)
+            for (int i = 0; i < 16; i++)
+                attrs[y * 32 + 31 - i] = attrs[y * 32 + i];
+    }
+    for (int y = 0; y < 192; y++)
+        for (int x = 0; x < 32; x++)
+            s_img_bits[y * SCR_COLS + x] = pix[y * 32 + x];
+    for (int y = 0; y < 24; y++)
+        for (int x = 0; x < 32; x++)
+            s_img_attr[y * SCR_COLS + x] = attrs[y * 32 + x];
+    for (int i = 0; i < SCR_H * SCR_COLS; i++)
+        s_img_pix[i] = 0;
+    s_img_kind = IMG_SPECTRUM;
+    s_img_lines = lines;
+    s_img_att_rows = rows;
+    s_img_flags = 0;
+    return 0;
 }
 
 /* The colours of a native picture: its own palette, or back to those of

@@ -298,11 +298,12 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 
 ### 10.1b Fase 2 (hecha, 6 dic 2026)
 
-- **Imagenes**: `PICTURE`, `DISPLAY` y `BLIT` (las tres formas). El
-  compilador reutiliza el `.csc` que ya hace para el Spectrum (con las lineas
-  y el espejo de `images.json`) y lo descomprime con `cydc_zx0d.py` (ZX0 en
-  Python): el runtime recibe exactamente lo que recibe el Spectrum, ya
-  desplegado, en los bancos `iN` (cabecera) y `dN` (datos).
+- **Imagenes**: `PICTURE`, `DISPLAY` y `BLIT` (las tres formas). El `.csc`
+  que el compilador ya hace para el Spectrum (con las lineas y el espejo de
+  `images.json`) va tal cual en el banco `sN`, y `PICTURE` hace lo que
+  `IMG_LOAD`: borra el almacen, descomprime con el ZX0 del runtime (`zx0.c`)
+  y reconstruye la mitad derecha si la imagen es espejo. Mismo formato y
+  misma logica que el Spectrum.
 - **PNG sin color clash** (`NNN.png` cuando no hay `.scr`): lector propio en
   Python puro (`cydc_png.py`, sin Pillow). Colores de siempre (acepta las
   paletas habituales del Spectrum) o hasta 16 propios: entonces la imagen
@@ -314,8 +315,9 @@ Requisito de Sergio: usar los bancos del `.zxv` para aventuras muy largas.
 - **Memoria**: un fondo comun de 120 KB en la RAM de usuario (meta, `DATA`,
   arrays y bloques) y, en modo 0, la pagina 1 de la VRAM (nunca visible)
   para el almacen de imagenes y 4 ranuras de la cache. Pila: 64 KB.
-- **Pruebas**: `tests/test_zxv.py` (empaquetado, PNG, ZX0, y de punta a
-  punta con el runtime en el PC: aventura de 12 bloques, colores, PNG).
+- **Pruebas**: `tests/test_zxv.py` (empaquetado, PNG, y de punta a punta con
+  el runtime en el PC: aventura de 12 bloques, colores, `.csc` normal y con
+  espejo, PNG).
 
 ### 10.2 Verificado
 

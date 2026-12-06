@@ -1,6 +1,6 @@
 """Tests of the zxv target (ZX-V, a RISC-V machine): the packer
-(cydc_zxv.py), its PNG reader and ZX0 decompressor, and the runtime run on the
-PC (src/zxv/host).
+(cydc_zxv.py), its PNG reader, and the runtime run on the PC (src/zxv/host),
+which also covers its ZX0 decompressor (the engine's .csc pictures).
 
 The end-to-end tests compile a script for zxv and run it with the host build
 of the runtime (src/zxv/build/cyd_host.exe, `make host` in src/zxv); they are
@@ -26,7 +26,6 @@ sys.path.insert(0, str(SRC))
 
 import cydc_zxv  # noqa: E402
 from cydc_png import read_png  # noqa: E402
-from cydc_zx0d import decompress, decompress_at  # noqa: E402
 from pyZX0.compress import compress_data  # noqa: E402
 
 
@@ -45,29 +44,6 @@ def _png(width, height, rows, palette=None):
     if palette:
         out += chunk(b"PLTE", b"".join(bytes(c) for c in palette))
     return out + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
-
-
-class TestZx0Decompress(unittest.TestCase):
-    def test_round_trip(self):
-        rnd = random.Random(3)
-        for size in (1, 5, 300, 2000):
-            for kind in range(3):
-                if kind == 0:
-                    data = bytes(rnd.randrange(256) for _ in range(size))
-                elif kind == 1:
-                    data = bytes(rnd.choice((0, 0, 0, 255)) for _ in range(size))
-                else:
-                    data = (b"hola mundo " * 300)[:size]
-                packed, _ = compress_data(bytearray(data), False, False, False, False)
-                self.assertEqual(decompress(packed), data)
-
-    def test_two_streams(self):
-        a, b = b"\x01\x02\x03" * 50, b"\x00" * 768
-        pa, _ = compress_data(bytearray(a), False, False, False, False)
-        pb, _ = compress_data(bytearray(b), False, False, False, False)
-        out, pos = decompress_at(bytes(pa) + bytes(pb), 0)
-        self.assertEqual(out, a)
-        self.assertEqual(decompress_at(bytes(pa) + bytes(pb), pos)[0], b)
 
 
 class TestPng(unittest.TestCase):
@@ -107,20 +83,6 @@ class TestPng(unittest.TestCase):
 
 
 class TestPacking(unittest.TestCase):
-    def test_csc_mirror(self):
-        """A mirrored .csc unpacks to the full picture, as IMG_LOAD rebuilds it."""
-        pix = bytearray(32 * 192)
-        att = bytearray(32 * 24)
-        pix[0] = 0x80       # leftmost pixel of line 0
-        att[0] = 0x47
-        pp, _ = compress_data(pix, False, False, False, False)
-        pa, _ = compress_data(att, False, False, False, False)
-        csc = [0, 0, 8, 0x80 | 1] + list(pp) + list(pa)
-        head, body = cydc_zxv.image_from_csc(csc, 0)
-        self.assertEqual(struct.unpack_from("<HH", head, 2), (8, 1))
-        self.assertEqual(body[31], 0x01)                  # mirrored to the right
-        self.assertEqual(body[32 * 192 + 31], 0x47)
-
     def test_meta_layout(self):
         meta = cydc_zxv.make_meta(1, 3, ["ab", "c"], [0] * 2048, [6] * 256, 10, 20, "juego", None)
         self.assertEqual(meta[:4], b"CYD1")
@@ -208,6 +170,53 @@ class TestHostRuntime(unittest.TestCase):
         colours = {scr[y][x] for y in range(8) for x in range(16)}
         self.assertIn((215, 0, 0), colours)
         self.assertIn((0, 215, 0), colours)
+
+    def picture(self, scr, cyd, json=None):
+        """Screen of `cyd` with `scr` as picture 0 (.scr bytes)."""
+        with tempfile.TemporaryDirectory() as wd:
+            img = Path(wd) / "IMAGES"
+            img.mkdir()
+            (img / "000.scr").write_bytes(bytes(scr))
+            if json:
+                (img / "images.json").write_text(json)
+            zxv = _build(cyd, wd, "-img", str(img))
+            self.assertIn(b"s0" + bytes(1), Path(zxv).read_bytes())   # the .csc as it is
+            out = os.path.join(wd, "s.ppm")
+            subprocess.run([str(HOST), zxv, out], capture_output=True, timeout=120)
+            return _screen(out)
+
+    @staticmethod
+    def scr_pixel(scr, x, y):
+        third, rest = divmod(y, 64)
+        crow, prow = divmod(rest, 8)
+        b = scr[third * 2048 + prow * 256 + crow * 32 + x // 8]
+        a = scr[6144 + (y // 8) * 32 + x // 8]
+        br = 8 if a & 0x40 else 0
+        c = (a & 7) | br if b & (0x80 >> (x % 8)) else ((a >> 3) & 7) | br
+        return cydc_zxv.STD_RGB[c]
+
+    def test_csc_picture(self):
+        """A .scr goes as the engine's .csc and the runtime's ZX0 unpacks it:
+        DISPLAY shows it as it is."""
+        rnd = random.Random(5)
+        scr = bytearray(rnd.randrange(256) for _ in range(6144))
+        scr += bytes((rnd.randrange(8) << 3) | rnd.randrange(8) | (rnd.randrange(2) << 6) for _ in range(768))
+        screen = self.picture(scr, "[[ PICTURE 0 : DISPLAY 1 : AT 31, 23 : SET 0 TO 1 : WAITKEY ]]")
+        for y in range(0, 184, 7):
+            for x in range(0, 248, 5):
+                self.assertEqual(screen[y][x], self.scr_pixel(scr, x, y), (x, y))
+
+    def test_csc_mirror(self):
+        """A forced mirror keeps the left half and rebuilds the right one, as
+        IMG_LOAD does."""
+        rnd = random.Random(6)
+        scr = bytearray(rnd.randrange(256) for _ in range(6144)) + bytes([0x07] * 768)
+        json = '[{"id": 0, "num_lines": 192, "force_mirror": true}]'
+        screen = self.picture(scr, "[[ PICTURE 0 : DISPLAY 1 : AT 0, 23 : SET 0 TO 1 : WAITKEY ]]", json)
+        for y in range(0, 184, 3):
+            for x in range(0, 128):
+                self.assertEqual(screen[y][x], self.scr_pixel(scr, x, y))
+                self.assertEqual(screen[y][255 - x], screen[y][x])
 
     def test_png_without_clash(self):
         with tempfile.TemporaryDirectory() as wd:

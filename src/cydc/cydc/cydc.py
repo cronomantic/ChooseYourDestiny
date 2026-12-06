@@ -2063,19 +2063,16 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
     if len(codegen.externs) > 0:
         sys.exit(_("ERROR: native routines (IMPORT/ASM/CALL) are not supported yet on the zxv target."))
     mode = args.zxv_mode or 0
-    from cydc_zxv import image_from_csc, image_from_png
+    from cydc_zxv import image_from_png
 
-    # Pictures: the Spectrum ones as the engine gets them (.csc, already made
-    # with images.json's lines and mirror), and PNGs without colour clash for
-    # the numbers that have no .scr/.csc.
+    # Pictures: the Spectrum ones are the engine's .csc as they are (made
+    # with images.json's lines and mirror); the runtime decompresses them
+    # like IMG_LOAD. PNGs without colour clash for the numbers without one.
+    csc_images = [(b[1], b[3]) for b in blocks if b[0] == "SCR"]
     images = []
     try:
-        for b in blocks:
-            if b[0] == "SCR":
-                head, body = image_from_csc(b[3], mode)
-                images.append((b[1], head, body))
         if args.images_path is not None:
-            have = {n for n, _h, _b in images}
+            have = {n for n, _c in csc_images}
             for i in range(256):
                 if i in have:
                     continue
@@ -2113,6 +2110,7 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
             show_bytecode=args.show_bytecode,
             mode=mode,
             images=images,
+            csc_images=csc_images,
             load_scr=loading_scr,
         )
     except ZxvError as e:

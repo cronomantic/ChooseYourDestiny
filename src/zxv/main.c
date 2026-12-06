@@ -234,16 +234,38 @@ static void preload_chunks(void)
         chunk_get(i);
 }
 
-/* PICTURE: the picture n into the store (IMG_LOAD). */
-void img_load(int n)
+/* PICTURE: the picture n into the store (IMG_LOAD). A Spectrum picture is
+ * the engine's .csc as it is (bank "sN"); a native one (a PNG), its header
+ * and its data (banks "iN", "dN"). */
+static uint8_t *s_csc;
+static uint32_t s_csc_max;
+
+static void bank_name(char *name, char c, int n)
 {
-    char name[8];
-    name[0] = 'i';
-    int i = 1;
+    int i = 0;
+    name[i++] = c;
     if (n >= 100) name[i++] = (char)('0' + n / 100);
     if (n >= 10) name[i++] = (char)('0' + n / 10 % 10);
     name[i++] = (char)('0' + n % 10);
     name[i] = 0;
+}
+
+void img_load(int n)
+{
+    char name[8];
+    bank_name(name, 's', n);
+    int size = zxv_bank_size(name);
+    if (size > 0) {
+        if ((uint32_t)size > s_csc_max) {
+            s_csc_max = ((uint32_t)size + 1023u) & ~1023u;
+            s_csc = pool_alloc(s_csc_max);
+        }
+        load_bank(name, s_csc, s_csc_max);
+        if (scr_img_csc(s_csc, (uint32_t)size) < 0)
+            sys_error(1);
+        return;
+    }
+    bank_name(name, 'i', n);
     uint8_t head[IMG_HEAD];
     if (zxv_bank_load(name, head, sizeof head) != IMG_HEAD)
         sys_error(1);

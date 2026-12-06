@@ -103,6 +103,7 @@ void scr_flash_update(void);
 uint8_t *scr_vram1_free(void);
 uint32_t scr_vram1_free_size(void);
 uint8_t *scr_img_prepare(const uint8_t *head, uint32_t *max);
+int scr_img_csc(const uint8_t *csc, uint32_t len);
 void scr_display(void);
 void scr_blit(int sx, int sy, int w, int h, int dx, int dy);
 
@@ -170,6 +171,10 @@ void print_selected_option_bullet(int c);
 void animate_option_bullet(void);
 void select_window(int n);
 int  char_width(int c);
+
+/* zx0.c */
+int zx0_decompress(const uint8_t *in, uint32_t in_len, uint8_t *out, uint32_t out_max,
+                   uint32_t *used);
 
 /* vm.c */
 void vm_run(void) __attribute__((noreturn));
