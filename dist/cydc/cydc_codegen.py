@@ -891,6 +891,29 @@ class CydcCodegen(object):
                 warnings.append(msg.format(num=num, name=name, file=dfile, loc=loc, via=via))
         return warnings
 
+    # The interpreter gathers the characters of a text up to each space in a
+    # buffer of 128 bytes (TEXT_BUFFER), with the space and an end mark. A new
+    # line doesn't end the run: it is a character more.
+    MAX_WORD_LENGTH = 126
+
+    def check_text_words(self, code):
+        """Stop on a text with more than MAX_WORD_LENGTH characters in a row
+        without a space (one more at the end of the text, which has no space):
+        the interpreter would write past its text buffer, over the options and
+        other variables."""
+        for t in code:
+            if t and t[0] == "TEXT" and isinstance(t[1], str):
+                runs = t[1].split(" ")
+                for i, run in enumerate(runs):
+                    limit = self.MAX_WORD_LENGTH + (1 if i == len(runs) - 1 else 0)
+                    if len(run) > limit:
+                        self._at(t)
+                        self._fail(self._(
+                            "ERROR: A text has {length} characters in a row without a space, "
+                            "new lines included ('{start}...'); the interpreter takes up to {max}"
+                        ).format(length=len(run), start=run[:20].replace("\r", "\\n"),
+                                 max=self.MAX_WORD_LENGTH))
+
     def check_typerate(self, code):
         """TYPERATE n with n from 1 to 255. Before CYD 1.7.0 the interpreter
         read its value with the bytes swapped, so those values waited n * 256

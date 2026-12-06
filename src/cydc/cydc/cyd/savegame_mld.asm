@@ -119,6 +119,8 @@ COMPARE_GAME_ID:
 1:  ld a, (de)
     cp (hl)
     ret nz
+    inc de
+    inc hl
     djnz 1b
     xor a
     ret

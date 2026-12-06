@@ -414,17 +414,13 @@ def build_dispatch_table(route_names, extern_addr):
 
 
 def get_game_id(name=None):
-    if name is None or len(name) == 0:
+    """The 16 bytes a saved game is checked against: the game's name, cut or
+    padded with zeros. Written as numbers, so a name of 16 or more characters, or
+    with letters outside ASCII, still takes exactly 16 bytes."""
+    if not name:
         return "    DEFS 16,0"
-    elif len(name) < 16:
-        n = 16 - len(name)
-        name = '"' + name + '"'
-        for i in range(n):
-            name += ", 0"
-        return f"    DEFB {name}"
-    else:
-        name = '"' + name[0:15] + '"'
-        return f"    DEFB {name}"
+    data = name.encode("utf-8")[:16].ljust(16, b"\0")
+    return "    DEFB " + ", ".join(str(b) for b in data)
 
 
 def get_asm_plus3(

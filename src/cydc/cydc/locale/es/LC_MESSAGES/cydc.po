@@ -1680,6 +1680,10 @@ msgid "don't warn when a variable declared in one file (such as a library's) is 
 msgstr "no avisar cuando una variable declarada en un fichero (como las de una librería) se usa desde otro fichero con otro nombre o por su número"
 
 #: src/cydc/cydc/cydc_codegen.py
+msgid "ERROR: A text has {length} characters in a row without a space, new lines included ('{start}...'); the interpreter takes up to {max}"
+msgstr "ERROR: Un texto tiene {length} caracteres seguidos sin un espacio, contando los saltos de línea ('{start}...'); el intérprete admite hasta {max}"
+
+#: src/cydc/cydc/cydc_codegen.py
 msgid "{loc}: TYPERATE {value} now waits {value} turns per character; before CYD 1.7.0 it waited {old}. To keep the speed of an older version, use TYPERATE {old}"
 msgstr "{loc}: TYPERATE {value} espera ahora {value} vueltas por carácter; antes de CYD 1.7.0 esperaba {old}. Para la velocidad de una versión anterior, usa TYPERATE {old}"
 

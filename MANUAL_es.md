@@ -442,6 +442,7 @@ Esto es texto [[ INK 6 ]] Esto es texto de nuevo pero amarillo
 ```
 
 El intérprete recorre el texto desde el principio, imprimiéndolo en pantalla si es "texto imprimible". Cuando una palabra completa no cabe en lo que queda de la línea, la imprime en la línea siguiente. Y si no cabe en lo que queda de pantalla, se genera una espera y petición al usuario de que pulse la tecla de confirmación para borrar la sección de texto y seguir imprimiendo (este último comportamiento es opcional).
+Una palabra, es decir, los caracteres seguidos hasta un espacio (los saltos de línea cuentan como uno más), puede tener como mucho 126 caracteres: el intérprete la prepara entera antes de imprimirla. Si un texto tiene una más larga, el compilador da error.
 
 Cuando el intérprete detecta comandos, los ejecuta secuencialmente, a menos que encuentre saltos. Los comandos permiten introducir lógica programable dentro del texto para hacerlo dinámico y variado según ciertas condiciones. La más común y poderosa es la de solicitar escoger al jugador entre una serie de opciones (hasta un límite de 32 a la vez), y que puede elegir con las teclas `Q` y `A` o los cursores arriba y abajo (en horizontal, con `O` y `P` o los cursores izquierda y derecha, si se configura con [MENUCONFIG](#menuconfig-varexpression-varexpression-varexpression-varexpression)), y seleccionar con `SPACE` o `ENTER`. También soporta un joystick de tipo Kempston para desplazarse por el menú. El juego puede cambiar estas teclas y aceptar un joystick Sinclair o de cursor con [MENUKEY](#menukey-varexpression-varexpression) y [MENUJOY](#menujoy-varexpression).
 De nuevo, este es un ejemplo autoexplicativo:
@@ -1839,7 +1840,7 @@ La imagen no se muestra, lo que permite controlar cuándo se realiza la carga de
 
 ### DISPLAY varexpression
 
-Muestra el contenido actual del buffer en pantalla.
+Muestra el contenido actual del buffer en pantalla. Si todavía no se ha cargado ninguna imagen con `PICTURE`, no hace nada.
 El parámetro indica si se muestra o no la imagen, con un 0 no se muestra, y con un valor distinto de cero, sí.
 Se muestran tantas líneas como se hayan definido en la imagen correspondiente y el contenido de la pantalla será sobrescrito.
 
@@ -1893,7 +1894,7 @@ Hace un fundido en negro en el área de pantalla definida por los parámetros qu
 - Ancho (en caracteres).
 - Alto (en caracteres).
 
-Los tamaños y posiciones siempre se definen como si fuesen caracteres 8x8.
+Los tamaños y posiciones siempre se definen como si fuesen caracteres 8x8. La parte del área que quede fuera de la pantalla no se toca, y con un ancho o un alto de 0 no hace nada.
 
 ### AT varexpression, varexpression
 
@@ -1915,6 +1916,8 @@ Los parámetros, por orden, son:
 - Ancho del rectángulo a rellenar.
 - Alto del rectángulo a rellenar.
 - Valor de atributos en formato de pantalla de Spectrum, es decir, un byte con bits en formato FBPPPIII (F = Flash, B = Brillo, P = Papel, I = Tinta).
+
+La parte del rectángulo que quede fuera de la pantalla no se rellena, y con un ancho o un alto de 0 no hace nada.
 
 ### PUTATTR varexpression, varexpression AT varexpression, varexpression
 
@@ -2094,7 +2097,7 @@ _Función_ que devuelve el resultado de la última operación de `SAVE` o `LOAD`
 
 0. Resultado correcto.
 1. Error al cargar/guardar en cinta/disco. En caso de cinta, operación interrumpida con **BREAK**.
-2. La partida grabada no corresponde al juego actual.
+2. La partida grabada no corresponde al juego actual (se compara el nombre del juego).
 3. El slot seleccionado de la partida grabada no corresponde al que se ha solicitado.
 4. Error de chequeo del fichero de partida grabada.
 

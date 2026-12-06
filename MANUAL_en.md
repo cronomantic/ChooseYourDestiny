@@ -441,6 +441,7 @@ This is text again but white, and watch out for the line break that precedes it!
 ```
 
 The interpreter runs through the text from the beginning, printing it on the screen if it is "printable text." When a complete word does not fit on the rest of the line, it prints it on the next line. And if it does not fit on the rest of the screen, a wait is generated and the user is asked to press the confirmation key to clear the section of text and continue printing (this last behavior is optional).
+A word, that is, the characters in a row up to a space (a new line counts as one more), can have at most 126 characters: the interpreter prepares it whole before printing it. If a text has a longer one, the compiler gives an error.
 
 When the interpreter detects commands, it executes them sequentially, unless it encounters jumps. Commands allow you to introduce programmable logic into the text to make it dynamic and varied according to certain conditions. The most common and powerful is to ask the player to choose from a series of options (up to a limit of 32 at a time), which can be chosen with the `Q` and `A` keys or the up and down cursor keys (horizontally, with `O` and `P` or the left and right cursor keys, if set up with [MENUCONFIG](#menuconfig-varexpression-varexpression-varexpression-varexpression)), and selected with `SPACE` or `ENTER`. It supports a Kempston joystick too. The game can change these keys and accept a Sinclair or cursor joystick with [MENUKEY](#menukey-varexpression-varexpression) and [MENUJOY](#menujoy-varexpression).
 Again, this is a self-explanatory example:
@@ -1841,7 +1842,7 @@ The image is not displayed, which allows control over when the file is loaded.
 
 ### DISPLAY varexpression
 
-Displays the current content of the buffer on the screen.
+Displays the current content of the buffer on the screen. If no image has been loaded with `PICTURE` yet, it does nothing.
 The parameter indicates whether or not the image is displayed; a value of 0 does not display it, and any other value displays it.
 As many lines as have been defined in the corresponding image are displayed and the screen content will be overwritten.
 
@@ -1895,7 +1896,7 @@ Fades out the screen area defined by the parameters, which in order are:
 - Width (in characters).
 - Height (in characters).
 
-Sizes and positions are always defined as if they were 8x8 characters.
+Sizes and positions are always defined as if they were 8x8 characters. The part of the area outside the screen is left alone, and with a width or height of 0 it does nothing.
 
 ### AT varexpression, varexpression
 
@@ -1917,6 +1918,8 @@ The parameters, in order, are:
 - Width of the rectangle to be filled.
 - Height of the rectangle to be filled.
 - Value of attributes in Spectrum screen format, that is, a byte with bits in FBPPPIII format (F = Flash, B = Bright, P = Paper, I = Ink).
+
+The part of the rectangle outside the screen is not filled, and with a width or height of 0 it does nothing.
 
 ### PUTATTR varexpression, varexpression AT varexpression, varexpression
 
@@ -2096,7 +2099,7 @@ _Function_ that returns the result of the last `SAVE` or `LOAD` operation. The p
 
 0. Success.
 1. Error when loading/saving on tape/disk. In the case of a tape, operation interrupted with **BREAK**.
-2. The saved game does not correspond to the current game.
+2. The saved game does not correspond to the current game (the game's name is compared).
 3. The selected slot of the saved game does not correspond to the one requested.
 4. Error checking the saved game file.
 

@@ -818,6 +818,7 @@ def main():
         if parser.max_errors_reached:
             emit_error("COMPILER", _("Maximum error limit reached ({args.max_errors}).").format(args=args))
         sys.exit(1)
+    CydcCodegen(gettext).check_text_words(code)
     print(_("Code parsing completed ({tmp_timer})").format(tmp_timer=tmp_timer))
 
     if not args.no_warn_unused:

@@ -918,6 +918,7 @@ OP_OPTION:
     push hl                    ;Store pointer
     ld a, (OPTION_BULLET_ENABLED)
     or a
+    ld de, (POS_X)             ;Without bullet, the option is at the cursor
     jr z, 1f
     call ADJUST_CHAR_POS  ;Advance to the best position for printing the choice
     push de
@@ -963,6 +964,7 @@ OP_POP_VAL_OPTION:
     push hl                    ;Store pointer
     ld a, (OPTION_BULLET_ENABLED)
     or a
+    ld de, (POS_X)             ;Without bullet, the option is at the cursor
     jr z, 1f
     call ADJUST_CHAR_POS  ;Advance to the best position for printing the choice
     push de
@@ -1382,7 +1384,7 @@ OP_CHOOSE_CH:
     jp OP_GOTO
     ENDIF
 
-    IFNDEF OP_CLEAR_OPTIONS
+    IFNDEF UNUSED_OP_CLEAR_OPTIONS
 OP_CLEAR_OPTIONS:
     xor a
     ld (NUM_OPTIONS), a          ;Clear options.
@@ -1570,9 +1572,11 @@ OP_SFX_I:
 OP_POP_SFX:
     push hl
     POP_INT_STACK
+    ld e, a                  ;Effect number
     ld a, BEEPFX_AVAILABLE
     or a
     jr z, 1f
+    ld a, e
     ld (SFX_ID), a
     push ix
     call BEEPFX
@@ -2148,6 +2152,14 @@ OP_FADEOUT:
     ld d, (hl)
     inc hl
     push hl
+    call POS_ADJUST           ; Keep the area inside the screen
+    call RECT_ADJUST
+    ld a, d
+    or a
+    jr z, 2f                  ; Height 0: nothing to fade
+    ld a, e
+    or a
+    jr z, 2f                  ; Width 0: nothing to fade
     ld (FADEOUT_W), de
     call GET_ATTR_ADDR
     ld (FADE_OUT_ADDRESS), hl
@@ -2157,7 +2169,7 @@ OP_FADEOUT:
     ld a, (FADE_OUT_ITERARIONS)
     or a
     jr nz, 1b
-    pop hl
+2:  pop hl
     jp EXEC_LOOP
     ENDIF
 
@@ -2214,6 +2226,12 @@ FILLATTR:
     ex af, af'
     call POS_ADJUST
     call RECT_ADJUST
+    ld a, d
+    or a
+    jr z, .fill_done          ; Height 0: nothing to fill
+    ld a, e
+    or a
+    jr z, .fill_done          ; Width 0: nothing to fill
     call GET_ATTR_ADDR
     ex af, af'
 
@@ -2232,6 +2250,7 @@ FILLATTR:
     dec d
     jr nz, 2b
 
+.fill_done:
     pop hl
     jp EXEC_LOOP
     ENDIF
@@ -2483,6 +2502,7 @@ OP_WINDOW:
     ldir
     ld a, (hl)
     ld (ATTR_P), a
+    call SET_BACKSPACE_MARGINS_WIDTH ; For the margins of the new window
     pop hl
     inc hl
     jp EXEC_LOOP
@@ -2501,6 +2521,7 @@ OP_CHARSET:
     add a, $20               ;Space
     call GET_CHARACTER_WIDTH
     ld (WIDTH_BACKSPACE), a
+    call SET_BACKSPACE_MARGINS_WIDTH ; For the width of the new space
     pop hl
     jp EXEC_LOOP
     ENDIF
@@ -2684,9 +2705,11 @@ OP_PUSH_LEN_ARRAY:
     ld a, c
     cp ARR_RESIDENT_BANK      ; resident (RAM pool) array?
     jr nz, .flash
+    push hl                   ; HL is the bytecode pointer
     ld hl, ARR_POOL
     add hl, de                ; DE was the pool offset -> ARR_POOL+offset
     ld a, (hl)                ; length byte (size-1)
+    pop hl
     PUSH_INT_STACK
     jp EXEC_LOOP
 .flash:

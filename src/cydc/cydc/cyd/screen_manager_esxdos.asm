@@ -181,6 +181,8 @@ COPY_SCREEN:
     push af
 att_self_m+1:
     ld a, 0
+    or a
+    jr z, 2f                 ; No PICTURE loaded yet: nothing to show
     rrca
     rrca
     rrca
@@ -202,6 +204,8 @@ att_self_m+1:
 1:  ld a, (UPDATE_SCR_FLAG)
     or a
     jr nz, 1b
+    ret
+2:  pop af
     ret
 
 ;--------------
