@@ -191,7 +191,12 @@ def _pc(s):
         return None
 
 
-def run_in_zesarux(tap_path, flags_addr, n_bytes=16, port=10000, max_wait=25.0,
+# ZRCP port of the emulator. Another session running its own tests at the same
+# time sets CYD_ZRCP_PORT to another port, so they don't share the emulator.
+ZRCP_PORT = int(os.environ.get("CYD_ZRCP_PORT", "10000"))
+
+
+def run_in_zesarux(tap_path, flags_addr, n_bytes=16, port=ZRCP_PORT, max_wait=25.0,
                    machine="48k", dandanator_rom=None, esxdos_root=None,
                    extra_reads=(), keys=(), joystick=None):
     """Load+run headless, return FLAGS[0:n_bytes] once the run is stable.
@@ -340,7 +345,7 @@ def build_mld_rom(source, model, workdir, extra_args=()):
 
 
 def run_cyd(source, model="48k", n_bytes=16, max_wait=None, keys=(), joystick=None,
-            port=10000, extra_args=()):
+            port=ZRCP_PORT, extra_args=()):
     """Compile ``source`` for ``model``, run it headless in ZEsarUX, return the
     first ``n_bytes`` of FLAGS.
 

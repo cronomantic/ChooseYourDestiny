@@ -19,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 from emu_harness import (  # noqa: E402
     emulator_available, compile_cyd, run_in_zesarux,
-    find_zesarux, _recv_until_prompt, _cmd, _read_mem,
+    find_zesarux, _recv_until_prompt, _cmd, _read_mem, ZRCP_PORT,
 )
 
 REPO = Path(__file__).resolve().parent.parent
@@ -125,13 +125,13 @@ class TestStringsLibrary(unittest.TestCase):
             import subprocess
             proc = subprocess.Popen(
                 [zes, "--noconfigfile", "--machine", "48k", "--vo", "null", "--ao", "null",
-                 "--enable-remoteprotocol", "--remoteprotocol-port", "10000"],
+                 "--enable-remoteprotocol", "--remoteprotocol-port", str(ZRCP_PORT)],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 s = None
                 for _ in range(40):
                     try:
-                        s = socket.create_connection(("127.0.0.1", 10000), timeout=1.0)
+                        s = socket.create_connection(("127.0.0.1", ZRCP_PORT), timeout=1.0)
                         break
                     except OSError:
                         time.sleep(0.25)
