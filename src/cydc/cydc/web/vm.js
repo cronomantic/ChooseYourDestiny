@@ -188,6 +188,8 @@ async function menu_move(k) {
 /* The chosen option: GOTO it, or GOSUB returning to `ret`. */
 async function take_option(sel, ret) {
     const o = g_options[sel & (MAXIMUM_OPTIONS - 1)];
+    s_choosing = false;
+    s_touch = -1;
     g_num_options = 0;
     await wait_menu_release();
     g_selected_option_value = o.value;
@@ -324,9 +326,56 @@ function binop(f) {
     s_stack[s_sp] = f(p1, p2);
 }
 
+/* Touch (or a click) on a menu: the page gives the option the player
+ * touched (touch_option, while a CHOOSE waits). First the selection moves
+ * there as with the keys (1: CHOOSE CHANGED calls its subroutine), then it
+ * is chosen (2). Only on this target: the Spectrum has no touch. */
+let s_touch = -1;
+let s_choosing = false;
+
+function touch_option(i) {
+    if (s_choosing && i >= 0 && i < g_num_options)
+        s_touch = i;
+}
+
+function touch_move() {
+    if (s_touch < 0)
+        return 0;
+    if (s_touch >= g_num_options) {
+        s_touch = -1;
+        return 0;
+    }
+    if (s_touch !== g_selected_option) {
+        print_selected_option_bullet(NO_SELECTED_BULLET);
+        g_selected_option = s_touch;
+        print_selected_option_bullet(SELECTED_BULLET);
+        return 1;
+    }
+    s_touch = -1;
+    return 2;
+}
+
+/* What a CHOOSE waits on: the options, where they are, and which one is
+ * selected (for the page to know what a touch hits); null if none waits. */
+function menu_state() {
+    if (!s_choosing)
+        return null;
+    const options = [];
+    for (let i = 0; i < g_num_options; i++)
+        options.push({ x: g_options[i].x, y: g_options[i].y });
+    return { options, selected: g_selected_option };
+}
+
+/* The keys or a touch: 2 chosen, 1 moved, 0 nothing. */
+async function menu_input() {
+    s_choosing = true;
+    const t = touch_move();
+    return t || await menu_move(inkey_menu());
+}
+
 async function choose_wait_loop(timed) {
     for (;;) {
-        const r = await menu_move(inkey_menu());
+        const r = await menu_input();
         if (r === 2)
             return false;
         if (r === 1 && timed)
@@ -573,6 +622,8 @@ async function vm_run() {
                 sys_error(3);
             print_selected_option_bullet(SELECTED_BULLET);
             if (await choose_wait_loop(true)) {
+                s_choosing = false;
+                s_touch = -1;
                 g_selected_option = 0xFF;
                 g_selected_option_value = 0xFF;
                 g_num_options = 0;
@@ -607,13 +658,15 @@ async function vm_run() {
             print_selected_option_bullet(SELECTED_BULLET);
             let r;
             for (;;) {
-                r = await menu_move(inkey_menu());
+                r = await menu_input();
                 if (r)
                     break;
                 await animate_option_bullet();
             }
             if (r === 1) {
-                /* moved: call the "on change" subroutine again */
+                /* moved: call the "on change" subroutine again (the menu
+                 * waits no more until it comes back) */
+                s_choosing = false;
                 const opaddr = g_choose_ch_ret[1] | (g_choose_ch_ret[2] << 8);
                 push_frame(g_choose_ch_ret[0], opaddr);
                 jump_to(s_choose_ch_label, 0);

@@ -2856,4 +2856,6 @@ compilar.
 Por dentro es el motor de ZX-V reescrito en JavaScript, así que todo lo del
 capítulo anterior vale aquí también: los 16 colores, `PALETTE`, los fundidos, las
 PNG, `SAMPLE`, `AYFX` y el modo de 64 columnas. Las partidas guardadas se quedan en
-el navegador del jugador.
+el navegador del jugador. Y se juega también en el móvil: las opciones se eligen
+tocándolas, un toque es Intro y, cuando el juego pide una tecla, sale un teclado
+en la pantalla.

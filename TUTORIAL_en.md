@@ -2859,4 +2859,6 @@ after compiling.
 Inside, it is the ZX-V engine rewritten in JavaScript, so everything in the
 previous chapter applies here too: the 16 colors, `PALETTE`, the fades, PNG
 pictures, `SAMPLE`, `AYFX` and the 64-column mode. Saved games stay in the
-player's browser.
+player's browser. And it plays on phones too: options are chosen by touching
+them, a touch is Enter and, when the game asks for a key, a keyboard comes up on
+the screen.

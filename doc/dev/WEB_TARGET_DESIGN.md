@@ -170,5 +170,16 @@ sonido en Safari sigue sin comprobar (y la pagina funciona, muda, en un navegado
 sin audio). Para iOS la pagina pide `audioSession.type = "playback"`, para que
 suene con el interruptor de silencio.
 
+**Tactil** (13 dic 2026): la pagina da al interprete los toques (y los clics):
+sobre un menu que espera, la opcion tocada (`touch_option`: la seleccion se
+mueve como con las teclas, con la subrutina de `CHOOSE IF CHANGED`, y luego se
+elige; `menu_state` dice donde estan las opciones); en otro momento, Intro.
+Mientras `INKEY` espera una tecla (`g_wants_key`), en una pantalla tactil sale un
+teclado del Spectrum en la pagina, con CAPS y SYMBOL para la tecla siguiente.
+Botones de teclado y de pantalla completa en la esquina. En vertical el borde se
+estrecha y la escala no se redondea por debajo de 2, para que el texto sea
+legible. Probado en el panel del navegador emulando un movil (375x812, tactil):
+menu, PNG, paleta y escribir un nombre; y en Node (`web_host.js`, `optN`).
+
 Aviso: un `.zxm` del formato antiguo (`ZXVMUS01`) no lo toca el reproductor del
 SDK, ni en ZX-V ni en la web; el compilador lo empaqueta igual.

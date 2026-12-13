@@ -869,6 +869,14 @@ funcionan como en el Spectrum, y Esc es BREAK. Los signos (`,`, `.`, `?`...) se
 escriben con su tecla del PC. Un mando (gamepad) funciona como un joystick
 Kempston.
 
+**Pantalla táctil (móvil, tableta) y ratón:** tocar (o hacer clic en) una opción de
+un menú la elige; tocar la pantalla en cualquier otro momento es Intro, así que
+`WAITKEY`, `PAUSE` y la pausa de página siguen con un toque. Cuando el juego espera
+una tecla con `INKEY`, en una pantalla táctil aparece solo un teclado del Spectrum
+(con CAPS SHIFT y SYMBOL SHIFT para la tecla siguiente, los cursores y borrar); el
+botón ⌨ de la esquina lo muestra u oculta cuando se quiera, y el de al lado pone
+la página a pantalla completa.
+
 **Partidas guardadas:** `SAVE` y `LOAD` guardan en el propio navegador
 (`localStorage`), aparte para cada aventura (por su nombre, `-n`). Se conservan
 al cerrar la página, pero no pasan de un navegador o de un ordenador a otro.

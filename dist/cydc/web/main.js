@@ -219,5 +219,8 @@ const cyd_api = {
     screen: () => ({ width: SCR_W, height: SCR_H, cols: SCR_COLS, mode: SCR_MODE,
                      border: BORDER_COLOUR, dirty: SCR_DIRTY }),
     clean: () => { SCR_DIRTY = false; },
+    menu: () => menu_state(),
+    touch_option: (i) => touch_option(i),
+    wants_key: () => g_wants_key,
     frame: () => snd_frame(),
 };

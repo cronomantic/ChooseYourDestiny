@@ -867,6 +867,14 @@ SHIFT and Control is SYMBOL SHIFT; the cursor keys and Backspace work as on the
 Spectrum, and Esc is BREAK. Signs (`,`, `.`, `?`...) are typed with their PC
 key. A gamepad works as a Kempston joystick.
 
+**Touch screens (phone, tablet) and the mouse:** touching (or clicking) an option
+of a menu chooses it; touching the screen at any other moment is Enter, so
+`WAITKEY`, `PAUSE` and the page pause go on with a touch. When the game waits
+for a key with `INKEY`, a Spectrum keyboard comes up by itself on a touch screen
+(with CAPS SHIFT and SYMBOL SHIFT for the next key, the cursor keys and delete);
+the ⌨ button in the corner shows or hides it at any time, and the one beside it
+makes the page full screen.
+
 **Saved games:** `SAVE` and `LOAD` save in the browser itself
 (`localStorage`), apart for each adventure (by its name, `-n`). They stay when
 the page is closed, but don't go from one browser or computer to another.

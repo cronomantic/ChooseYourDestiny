@@ -12,6 +12,8 @@
  *   wN     wait N milliseconds (of simulated time)
  *   ENTER, SPACE, UP, DOWN, LEFT, RIGHT, or one character: press it for
  *          100 ms and release it for 100 ms
+ *   optN   touch option N of the menu that waits (as the page does on a
+ *          touch or a click), then 200 ms
  * Without KEYS the screen is written once the program has had 5 s; with
  * them, 2 s after the last one. Also when the program ends or can't run.
  * Next to OUT.ppm: OUT.ppm.flags (the 256 variables) and OUT.ppm.border; and
@@ -99,6 +101,9 @@ function run_script() {
         const k = keys[ki++];
         if (/^w[0-9]/.test(k)) {
             key_until = vt + parseInt(k.slice(1), 10) * 1000;
+        } else if (/^opt[0-9]+$/.test(k)) {
+            engine.touch_option(parseInt(k.slice(3), 10));
+            key_until = vt + 200000;
         } else {
             set_key(k, true);
             key_state = 1;

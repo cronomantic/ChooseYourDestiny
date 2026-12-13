@@ -95,7 +95,19 @@ function inkey() {
 
 /* The ten equal readings of the Z80 code always agree here: the matrix
  * doesn't change while the interpreter runs without waiting. */
+/* INKEY is waiting for a key: the page may show its keyboard. */
+let g_wants_key = false;
+
 async function inkey_wait() {
+    g_wants_key = true;
+    try {
+        return await inkey_wait_keys();
+    } finally {
+        g_wants_key = false;
+    }
+}
+
+async function inkey_wait_keys() {
     let c;
     for (;;) {
         ticks_update();

@@ -7,8 +7,9 @@
 <title>{{TITLE}}</title>
 <style>
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-body { display: flex; align-items: center; justify-content: center; }
-#cyd-frame { position: relative; box-sizing: border-box; }
+body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#cyd-frame { position: relative; box-sizing: border-box; flex: none; touch-action: manipulation;
+             user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #cyd-screen { display: block; width: 100%; height: 100%; image-rendering: pixelated;
               image-rendering: crisp-edges; }
 #cyd-cover { position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -17,6 +18,18 @@ body { display: flex; align-items: center; justify-content: center; }
              font: bold 18px/1.4 monospace; text-align: center; padding: 1em; }
 #cyd-cover h1 { margin: 0; font-size: 28px; color: #ffff00; }
 #cyd-cover[hidden] { display: none; }
+#cyd-kbd { flex: none; width: 100%; max-width: 760px; box-sizing: border-box; padding: 6px 4px;
+           touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#cyd-kbd[hidden] { display: none; }
+#cyd-kbd div { display: flex; gap: 4px; margin-bottom: 4px; }
+#cyd-kbd button { flex: 1 1 0; min-width: 0; height: 44px; padding: 0; border: 1px solid #555;
+                  border-radius: 6px; background: #2a2a2a; color: #eee; font: bold 17px monospace; }
+#cyd-kbd button.wide { flex-grow: 3; }
+#cyd-kbd button.on, #cyd-kbd button.down { background: #d7d700; color: #000; }
+#cyd-tools { position: fixed; top: 6px; right: 6px; display: flex; gap: 6px; z-index: 10; }
+#cyd-tools button { width: 42px; height: 42px; border: none; border-radius: 8px; padding: 0;
+                    background: rgba(70, 70, 70, 0.6); color: #fff; font-size: 22px; }
+#cyd-tools button[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -24,6 +37,9 @@ body { display: flex; align-items: center; justify-content: center; }
 <canvas id="cyd-screen" width="256" height="192"></canvas>
 <div id="cyd-cover"><h1>{{TITLE}}</h1><p id="cyd-msg"></p></div>
 </div>
+<div id="cyd-kbd" hidden></div>
+<div id="cyd-tools"><button id="cyd-kbd-btn" type="button" hidden>&#x2328;</button><button
+id="cyd-full-btn" type="button" hidden>&#x26F6;</button></div>
 <script id="cyd-game" type="application/octet-stream">
 {{GAME}}
 </script>
@@ -37,7 +53,9 @@ body { display: flex; align-items: center; justify-content: center; }
 /*
  * Choose Your Destiny - the page: the platform of the interpreter in a
  * browser (see platform.js): the clock, the screen on a canvas, the keyboard
- * as the Spectrum's matrix, a gamepad as a Kempston joystick, the saved games
+ * as the Spectrum's matrix (and one on the screen, for touch screens), a touch
+ * or a click as ENTER or on a menu's option, a gamepad as a Kempston joystick,
+ * the saved games
  * in localStorage, and the sound: the synthesizer of ZX-V (synth.js) in an
  * AudioWorklet, fed with the timed writes of the interpreter.
  */
@@ -45,10 +63,10 @@ body { display: flex; align-items: center; justify-content: center; }
 (function () {
     const es = (navigator.language || "en").toLowerCase().startsWith("es");
     const TEXT = es
-        ? { start: "Pulsa una tecla o haz clic para empezar", end: "Fin. Pulsa para volver a empezar",
-            error: "No se puede ejecutar la aventura:" }
-        : { start: "Press a key or click to start", end: "The end. Press to start again",
-            error: "The adventure can't run:" };
+        ? { start: "Pulsa una tecla o toca la pantalla para empezar", end: "Fin. Pulsa para volver a empezar",
+            error: "No se puede ejecutar la aventura:", keyboard: "Teclado", full: "Pantalla completa" }
+        : { start: "Press a key or touch the screen to start", end: "The end. Press to start again",
+            error: "The adventure can't run:", keyboard: "Keyboard", full: "Full screen" };
     const frame = document.getElementById("cyd-frame");
     const canvas = document.getElementById("cyd-screen");
     const cover = document.getElementById("cyd-cover");
@@ -145,6 +163,170 @@ body { display: flex; align-items: center; justify-content: center; }
             release();
     });
     window.addEventListener("blur", () => { down.clear(); update_rows(); });
+
+    /* ---------------------------------------------------------- touch -- */
+
+    /* A touch (or a click) on the screen: on a menu that waits, the option
+     * touched (its row, from its bullet rightwards); anywhere else, ENTER, as
+     * for WAITKEY, PAUSE or the end of a page. */
+    const touchy = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+    let held = 0;
+
+    function hold(keys) {
+        const code = "touch" + held++;
+        down.set(code, { keys, sign: false, at: performance.now() });
+        update_rows();
+        return code;
+    }
+
+    function release(code) {
+        const k = down.get(code);
+        if (!k)
+            return;
+        setTimeout(() => {
+            down.delete(code);
+            update_rows();
+        }, Math.max(0, HOLD - (performance.now() - k.at)));
+    }
+
+    function option_at(e) {
+        const m = engine.menu();
+        if (!m)
+            return null;
+        const s = engine.screen();
+        const r = canvas.getBoundingClientRect();
+        const x = (e.clientX - r.left) * s.width / r.width;
+        const row = Math.floor((e.clientY - r.top) * s.height / r.height / 8);
+        for (const dy of [0, 1, -1]) {          /* a finger is not that precise */
+            let best = -1;
+            m.options.forEach((o, i) => {
+                if (o.y === row + dy && o.x <= x + 4 && (best < 0 || o.x > m.options[best].x))
+                    best = i;
+            });
+            if (best >= 0)
+                return best;
+        }
+        return -1;
+    }
+
+    frame.addEventListener("pointerdown", (e) => {
+        if (!running || !cover.hidden)
+            return;
+        e.preventDefault();
+        const option = option_at(e);
+        if (option === null)
+            release(hold([ENTER]));
+        else if (option >= 0)
+            engine.touch_option(option);
+    });
+
+    /* The keyboard on the screen: the Spectrum's keys, CAPS SHIFT and SYMBOL
+     * SHIFT for the next key, the cursor keys and DELETE. It comes up by
+     * itself on a touch screen while INKEY waits for a key; the button of the
+     * corner shows or hides it. */
+    const kbd = document.getElementById("cyd-kbd");
+    const kbd_btn = document.getElementById("cyd-kbd-btn");
+    const full_btn = document.getElementById("cyd-full-btn");
+    const KBD = [
+        "1234567890".split("").map((c) => [c, [POS[c]]]),
+        "qwertyuiop".split("").map((c) => [c, [POS[c]]]),
+        "asdfghjkl".split("").map((c) => [c, [POS[c]]]).concat([["\u23CE", [ENTER], "wide"]]),
+        [["CAPS", "caps", "wide"]].concat("zxcvbnm".split("").map((c) => [c, [POS[c]]]),
+            [["SYM", "sym", "wide"], ["\u232B", [CAPS, POS["0"]]]]),
+        [["\u2190", [CAPS, POS["5"]]], ["\u2193", [CAPS, POS["6"]]], ["\u2191", [CAPS, POS["7"]]],
+         ["\u2192", [CAPS, POS["8"]]], ["SPACE", [SPACE], "wide"], ["\u25BC", "hide"]],
+    ];
+    const latch = { caps: false, sym: false };
+    const letters = [];
+    for (const row of KBD) {
+        const div = document.createElement("div");
+        for (const [label, what, cls] of row) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.textContent = label;
+            if (cls)
+                b.className = cls;
+            if (label.length === 1 && label >= "a" && label <= "z")
+                letters.push(b);
+            b.addEventListener("pointerdown", (e) => {
+                e.preventDefault();
+                if (what === "hide") {
+                    show_kbd(false, true);
+                } else if (what === "caps" || what === "sym") {
+                    latch[what] = !latch[what];
+                    b.classList.toggle("on", latch[what]);
+                    for (const l of letters)
+                        l.textContent = latch.caps ? l.textContent.toUpperCase() : l.textContent.toLowerCase();
+                } else {
+                    const keys = what.slice();
+                    if (latch.caps && !keys.includes(CAPS)) keys.push(CAPS);
+                    if (latch.sym) keys.push(SYM);
+                    const code = hold(keys);
+                    b.classList.add("down");
+                    const up = () => {
+                        b.classList.remove("down");
+                        release(code);
+                        b.removeEventListener("pointerup", up);
+                        b.removeEventListener("pointercancel", up);
+                        b.removeEventListener("pointerleave", up);
+                    };
+                    b.addEventListener("pointerup", up);
+                    b.addEventListener("pointercancel", up);
+                    b.addEventListener("pointerleave", up);
+                    if (latch.caps || latch.sym) {
+                        latch.caps = latch.sym = false;
+                        kbd.querySelectorAll(".on").forEach((x) => x.classList.remove("on"));
+                        for (const l of letters)
+                            l.textContent = l.textContent.toLowerCase();
+                    }
+                }
+            });
+            div.appendChild(b);
+        }
+        kbd.appendChild(div);
+    }
+
+    let kbd_user = null;        /* the button's choice: null, follow INKEY */
+    let kbd_since = 0;
+
+    function show_kbd(on, by_user) {
+        if (by_user)
+            kbd_user = on;
+        if (kbd.hidden === !on)
+            return;
+        kbd.hidden = !on;
+        layout();
+    }
+
+    /* Every frame: up while INKEY waits (and a little after, for the next
+     * letter of a word), unless the button said otherwise. */
+    function kbd_frame() {
+        if (!running) {
+            show_kbd(false);
+            return;
+        }
+        const wants = engine.wants_key();
+        if (wants)
+            kbd_since = performance.now();
+        else if (kbd_user === null && performance.now() - kbd_since > 1500 && kbd_since)
+            kbd_since = 0;
+        if (kbd_user !== null)
+            show_kbd(kbd_user);
+        else
+            show_kbd(touchy && (wants || kbd_since > 0));
+    }
+
+    kbd_btn.title = TEXT.keyboard;
+    kbd_btn.hidden = !touchy;
+    kbd_btn.addEventListener("click", () => show_kbd(kbd.hidden, true));
+    full_btn.title = TEXT.full;
+    full_btn.hidden = !document.fullscreenEnabled;
+    full_btn.addEventListener("click", () => {
+        if (document.fullscreenElement)
+            document.exitFullscreen();
+        else
+            document.documentElement.requestFullscreen().catch(() => {});
+    });
 
     /* ------------------------------------------------------- joystick -- */
 
@@ -328,11 +510,15 @@ registerProcessor("cyd-sound", CydSound);
 
     function layout() {
         const s = engine.screen();
-        const bw = s.width / 8, bh = s.height / 8;     /* the border */
+        /* The border: as the Spectrum's, or thin on a narrow screen (a phone
+         * upright), where the text needs all the width it can get. */
+        const thin = window.innerWidth < window.innerHeight;
+        const bw = s.width / (thin ? 32 : 8), bh = s.height / (thin ? 32 : 8);
         const w = s.width + 2 * bw, h = s.height + 2 * bh;
-        let k = Math.min(window.innerWidth / w, window.innerHeight / h);
-        if (k >= 1)
-            k = Math.floor(k);
+        const room = window.innerHeight - (kbd.hidden ? 0 : kbd.offsetHeight);
+        let k = Math.min(window.innerWidth / w, room / h);
+        if (k >= 2)
+            k = Math.floor(k);      /* whole pixels when there is room for it */
         frame.style.width = Math.floor(w * k) + "px";
         frame.style.height = Math.floor(h * k) + "px";
         frame.style.padding = Math.floor(bh * k) + "px " + Math.floor(bw * k) + "px";
@@ -349,6 +535,7 @@ registerProcessor("cyd-sound", CydSound);
     }, 10);
 
     function paint() {
+        kbd_frame();
         const s = engine.screen();
         if (s.dirty) {
             engine.clean();

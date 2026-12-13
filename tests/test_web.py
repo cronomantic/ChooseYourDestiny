@@ -84,6 +84,42 @@ class TestPage(unittest.TestCase):
                    "--zxv-mode", "1")
 
 
+@unittest.skipUnless(NODE, "Node.js not available")
+class TestTouch(unittest.TestCase):
+    """A touch (or a click) on a menu's option, as the page gives it
+    (web_host.js: optN)."""
+
+    def flags(self, source, keys):
+        with tempfile.TemporaryDirectory() as wd:
+            page = _build(source, wd, "web")
+            out = os.path.join(wd, "s.ppm")
+            subprocess.run([NODE, str(WEB_HOST), page, out, keys], capture_output=True, timeout=120)
+            return Path(out + ".flags").read_bytes()
+
+    def test_choose(self):
+        """CHOOSE: the option touched is chosen, also in a CHOOSE IF WAIT."""
+        menu = ("[[ OPTION GOTO a ]]Una [[ OPTION GOTO b ]]Dos [[ OPTION GOTO c ]]Tres\n{choose}\n"
+                "[[ LABEL a : SET 1 TO 1 : WAITKEY : END ]][[ LABEL b : SET 1 TO 2 : WAITKEY : END ]]"
+                "[[ LABEL c : SET 1 TO 3 : SET 2 TO OPTIONVAL() : WAITKEY : END ]]"
+                "[[ LABEL t : SET 1 TO 9 : WAITKEY : END ]]")
+        f = self.flags(menu.format(choose="[[ CHOOSE ]]"), "w300 opt2")
+        self.assertEqual((f[1], f[2]), (3, 2))
+        f = self.flags(menu.format(choose="[[ CHOOSE IF WAIT 250 THEN GOTO t ]]"), "w300 opt1")
+        self.assertEqual(f[1], 2)
+        f = self.flags(menu.format(choose="[[ CHOOSE ]]"), "opt9 w300 opt0")   # none: ignored
+        self.assertEqual(f[1], 1)
+
+    def test_choose_if_changed(self):
+        """CHOOSE IF CHANGED: the selection moves to the option touched (its
+        subroutine runs, as with the keys) and then it is chosen."""
+        f = self.flags("[[ SET 9 TO 0 ]][[ OPTION GOTO x ]]X [[ OPTION GOTO y ]]Y [[ OPTION GOTO z ]]Z\n"
+                       "[[ CHOOSE IF CHANGED THEN GOSUB cambio ]]\n"
+                       "[[ LABEL cambio : SET 9 TO @9 + 1 : SET 8 TO OPTIONSEL() : RETURN ]]"
+                       "[[ LABEL x : SET 1 TO 1 : WAITKEY : END ]][[ LABEL y : SET 1 TO 2 : WAITKEY : END ]]"
+                       "[[ LABEL z : SET 1 TO 3 : WAITKEY : END ]]", "w300 opt2")
+        self.assertEqual((f[1], f[9], f[8]), (3, 2, 2))
+
+
 @unittest.skipUnless(NODE and HOST.is_file() and RUNTIME.is_file(),
                      "Node.js or the zxv host runtime missing")
 class TestSameAsZxv(unittest.TestCase):
