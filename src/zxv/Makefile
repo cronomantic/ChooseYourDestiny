@@ -7,8 +7,12 @@
 #   make                       build/cyd_zxv.zxv
 #   make ZXV_SDK=path/to/sdk   another copy of the ZX-V SDK
 #   make install               copies it next to the compiler
+#   make host                  the same runtime for the PC (tests/test_zxv.py)
+#
+# The SDK is the one of ZX-V's public repository, a submodule in
+# external/ZX-V (git submodule update --init external/ZX-V).
 
-ZXV_SDK ?= E:/proyectos/zxv-spec-1.0/sdk
+ZXV_SDK ?= ../../external/ZX-V/sdk
 CROSS   ?= riscv64-unknown-elf-
 CC      := $(CROSS)gcc
 PYTHON  ?= python

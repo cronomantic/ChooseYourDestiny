@@ -1,10 +1,11 @@
 # Diseño: target ZX-V
 
-> Documento de trabajo (6 dic 2026). Target de CYD para ZX-V (especificacion
-> 1.0 congelada, `E:\proyectos\zxv-spec-1.0`). Requisito previo:
+> Documento de trabajo (6 dic 2026). Target de CYD para ZX-V
+> ([github.com/cronomantic/ZX-V](https://github.com/cronomantic/ZX-V), su SDK
+> en el submodulo `external/ZX-V`, version 1.0.1). Requisito previo:
 > [ARCHITECTURE.md](ARCHITECTURE.md), [VM.md](VM.md) y
-> [MULTITARGET_DESIGN.md](MULTITARGET_DESIGN.md). **Fase 1 hecha** en la rama
-> local `zxv` (§10); ZX-V aun no es publico: la rama no se sube.
+> [MULTITARGET_DESIGN.md](MULTITARGET_DESIGN.md). Fases 1 a 6 hechas (§10 a
+> §12).
 
 ---
 
@@ -525,8 +526,7 @@ esos comandos en los demas targets con un error claro.
   fundido paso a paso: azul 119 -> 16 -> 0 y negro hasta `FADEIN`).
 - **Documentado**: manual (seccion *Target ZX-V* y los tres comandos, en los
   dos idiomas), tutorial (capitulo *Tu aventura en ZX-V*), `VM.md` §13.1 y el
-  resaltador (en *Unreleased* de su CHANGELOG, rama local `zxv` del submodulo: menciona
-  `zxv`, no subir hasta que ZX-V sea publico).
+  resaltador.
 
 ## 12. Fase 6: sonido de ZX-V (hecho, 6 dic 2026)
 
@@ -567,4 +567,5 @@ esos comandos en los demas targets con un error claro.
   `RUN_EMULATOR=internal`, avisan de que ZEsarUX no lo ejecuta, como con MLD.
   La GUI tiene el target (tercera fila), las dos rutas y la casilla del modo
   1, activa solo con `zxv`; "Ejecutar" con el emulador interno avisa igual.
-  No hay emulador de ZX-V que lanzar: el suyo no es publico.
+  El emulador de ZX-V es publico desde su 1.0 (en las *releases* de su
+  repositorio); lanzarlo desde la GUI y `make_adv` queda pendiente.

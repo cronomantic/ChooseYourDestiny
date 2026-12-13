@@ -357,7 +357,7 @@ void snd_sample(int n, int vol, int pan)
 void snd_ayfx(int n)
 {
     if (s_afx)
-        zxv_music_sfx_play(n, ZXV_SFX_AUTO);
+        zxv_music_sfx_play(n, ZXV_MUSIC_SFX_AUTO);
 }
 
 static void ayfx_init(void)
