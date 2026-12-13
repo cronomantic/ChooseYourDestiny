@@ -4,11 +4,12 @@ This directory contains sample adventures and technical demos for the CYD engine
 Each example is a **project**: a folder with its main `.cyd` file, the assets it
 needs and a `cyd_project.ini` that says which is the main file and the target.
 The main file is `test.cyd`, except in `Delerict` (`delerict.cyd`),
-`import_demo` (`import_demo.cyd`) and `include_demo` (`main.cyd`); the target is
-48K, except in `test` and `Delerict` (128K).
+`import_demo` (`import_demo.cyd`), `include_demo` (`main.cyd`) and `zxv_demo`
+(`zxv_demo.cyd`); the target is 48K, except in `test` and `Delerict` (128K) and
+in `zxv_demo` (ZX-V).
 
-Every example also ships its compiled `.tap`, so you can load it straight into
-an emulator to see it running. To build one yourself, build it where it is, from
+Every example also ships its compiled `.tap` (`zxv_demo`, its `.zxv`), so you
+can load it straight into an emulator to see it running. To build one yourself, build it where it is, from
 CYD's folder:
 
 - **Windows:** `make_adv.cmd examples\test`, or drag the example's folder onto
@@ -64,6 +65,12 @@ tape of every example with the current compiler, reading each one's
 |---------|----------------------|
 | [`SCUMM_16`](SCUMM_16/) | A SCUMM/LucasArts-style point-and-click interface. |
 | [`Delerict`](Delerict/) | A small but complete space adventure in Spanish, with location pictures, puzzles, save/load and an escape against the clock, on its own engine — see its [README](Delerict/README.md). |
+
+## ZX-V
+
+| Example | What it demonstrates |
+|---------|----------------------|
+| [`zxv_demo`](zxv_demo/) | What CYD can do on [ZX-V](https://github.com/cronomantic/ZX-V): `INK`/`PAPER` 0-15 with no color clash, a rotating `PALETTE`, a PNG picture with `FADEOUT`/`FADEIN`, samples (`SAMPLE`) and AYFX effects (`AYFX`) — see its [README](zxv_demo/README.md). |
 
 ## Native code (Z80)
 

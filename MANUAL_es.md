@@ -208,6 +208,8 @@ Además, también puede mostrar imágenes comprimidas y almacenadas en el mismo 
     - [Ejemplos de proyectos completos](#ejemplos-de-proyectos-completos)
       - [`examples\SCUMM_16` - Interfaz tipo SCUMM/LucasArts](#examplesscumm_16---interfaz-tipo-scummlucasarts)
       - [`examples\Delerict` - Aventura completa con motor propio](#examplesdelerict---aventura-completa-con-motor-propio)
+    - [Ejemplo para ZX-V](#ejemplo-para-zx-v)
+      - [`examples\zxv_demo` - Lo que añade ZX-V](#exampleszxv_demo---lo-que-añade-zx-v)
     - [Cómo usar los ejemplos](#cómo-usar-los-ejemplos)
   - [Juego de caracteres](#juego-de-caracteres)
   - [Códigos de error](#códigos-de-error)
@@ -2917,6 +2919,19 @@ Una aventura espacial pequeña pero completa, con principio, final y diez locali
 - **Gráficos generados:** las imágenes se generan con `make_images.py`, un guion de Python puro que dibuja con perspectiva y tramado respetando los atributos del Spectrum.
 
 Es el ejemplo más complejo y sirve de base para aventuras de texto tradicionales o híbridas (texto y gráficos). El fichero `README.md` del ejemplo describe su estructura y contiene la solución.
+
+### Ejemplo para ZX-V
+
+#### `examples\zxv_demo` - Lo que añade ZX-V
+**Nivel:** Principiante | **Requiere:** ZX-V (target `zxv`)
+
+Un menú con cuatro demostraciones de lo que CYD puede hacer en ZX-V (ver [Target ZX-V](#target-zx-v)):
+- **Color por píxel:** `INK` y `PAPER` de 0 a 15, con colores brillantes y normales en la misma celda.
+- **La paleta:** seis franjas de colores que giran con `PALETTE` y luego vuelven a ser los de siempre.
+- **Una imagen PNG con fundidos:** `FADEOUT` y `FADEIN` alrededor de una imagen de 16 colores sin *color clash*.
+- **Muestras y efectos:** `SAMPLE` (un trueno y una campana, con panorama) y `AYFX` (un láser, una explosión y una moneda).
+
+Sus recursos los genera `make_assets.py`. Trae su `zxv_demo.zxv` para abrirlo en el emulador de ZX-V.
 
 ### Cómo usar los ejemplos
 

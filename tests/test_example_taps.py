@@ -83,6 +83,9 @@ class TestExampleTaps(unittest.TestCase):
                 self.assertTrue(bet.source(example).is_file(), "no source")
                 tap = bet.tape(example)
                 self.assertTrue(tap.is_file(), f"no {tap.name}: run tools/build_example_taps.py")
+                if bet.model(example) == "zxv":   # a ZX-V program (test_zxv runs it)
+                    self.assertEqual(tap.read_bytes()[:4], b"ZXV1", "not a ZX-V program")
+                    continue
                 header = tap_blocks(tap)[0]
                 self.assertEqual(header[:2], b"\x00\x00", "first block is not a BASIC header")
                 model = bet.model(example)
@@ -91,7 +94,7 @@ class TestExampleTaps(unittest.TestCase):
 
     @unittest.skipUnless(emulator_available(), "sjasmplus/ZEsarUX not available under tools/")
     def test_every_tap_runs(self):
-        examples = bet.examples()
+        examples = [e for e in bet.examples() if bet.model(e) != "zxv"]   # not for ZEsarUX
 
         def check(job):
             port, example = job

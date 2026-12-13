@@ -530,6 +530,23 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
             self.assertEqual(scr[100][100], (0, 255, 0))
             self.assertIn(cydc_zxv.STD_RGB[2], {scr[y][x] for y in range(8) for x in range(32)})
 
+    def test_zxv_examples_run(self):
+        """The .zxv every zxv example ships (tools/build_example_taps.py)
+        starts and draws its first screen."""
+        sys.path.insert(0, str(REPO / "tools"))
+        import build_example_taps as bet
+        examples = [e for e in bet.examples() if bet.model(e) == "zxv"]
+        self.assertTrue(examples)
+        for example in examples:
+            with self.subTest(example.name), tempfile.TemporaryDirectory() as wd:
+                out = os.path.join(wd, "s.ppm")
+                r = subprocess.run([str(HOST), str(bet.tape(example)), out, "w1500"],
+                                   capture_output=True, text=True, timeout=120)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(r.stderr, "")
+                scr = _screen(out)
+                self.assertTrue(any(px != (0, 0, 0) for row in scr for px in row))
+
     def test_zxv_commands_elsewhere(self):
         """PALETTE, FADEIN, FADEOUT of one value, SAMPLE and AYFX are of the
         zxv target."""

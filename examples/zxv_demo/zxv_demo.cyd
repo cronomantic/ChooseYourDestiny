@@ -1,0 +1,132 @@
+[[
+/* Lo que ZX-V añade a CYD (solo para el target zxv):
+   - Color por píxel: INK y PAPER de 0 a 15, sin color clash.
+   - PALETTE: cualquiera de los 16 colores, al momento.
+   - FADEOUT n / FADEIN n: fundidos de toda la pantalla por la paleta.
+   - Imágenes PNG con sus colores píxel a píxel (IMAGES/000.png).
+   - SAMPLE: muestras digitalizadas (SAMPLES/000.wav y 001.wav).
+   - AYFX: efectos de un banco AYFX en el segundo AY (AYFX.afb).
+   Los recursos los genera make_assets.py. */
+
+DECLARE 0 AS i
+DECLARE 1 AS k
+DECLARE 2 AS vuelta
+
+/* Un arcoíris, dos veces seguidas: así el color i + k existe para k de 0 a 5. */
+DIM rojo(12) = {255, 255, 255, 0, 0, 160, 255, 255, 255, 0, 0, 160}
+DIM verde(12) = {0, 128, 255, 255, 128, 0, 0, 128, 255, 255, 128, 0}
+DIM azul(12) = {0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 255, 255}
+/* Los colores 9 a 14 de siempre, para dejarlos como estaban. */
+DIM rojo0(6) = {0, 255, 255, 0, 0, 255}
+DIM verde0(6) = {0, 0, 0, 255, 255, 255}
+DIM azul0(6) = {255, 0, 255, 0, 255, 0}
+
+BORDER 0
+
+LABEL menu
+    PAPER 0 : INK 15 : CLEAR
+]]ZX-V con Choose Your Destiny
+
+[[ INK 7 ]]Elige una demostración:
+
+[[OPTION GOTO colores]]Color sin clash
+[[OPTION GOTO paleta]]La paleta
+[[OPTION GOTO imagen]]Una imagen PNG con fundidos
+[[OPTION GOTO sonido]]Muestras y efectos AYFX
+[[
+    CHOOSE
+
+/* ---------------------------------------------------------------- color */
+LABEL colores
+    PAPER 0 : INK 15 : CLEAR
+]]Color por píxel
+
+[[ INK 7 ]]INK y PAPER van de 0 a 15, y cada letra lleva sus colores aunque comparta celda con otra:
+
+[[
+    FOR i = 1 TO 15
+        /* El 8 es negro brillante: sobre blanco, para que se vea. */
+        IF @i = 8 THEN PAPER 7 ELSE PAPER 0 ENDIF
+        INK @i : PRINT @i : PAPER 0 : CHAR 32
+    NEXT i
+    NEWLINE : NEWLINE
+    INK 10 ]]Rojo brillante,[[ INK 2 ]] rojo normal,[[ INK 12 ]] verde brillante[[ INK 4 ]] y verde.
+[[  NEWLINE
+    PAPER 1 : INK 14 ]] Amarillo brillante sobre azul [[ PAPER 9 : INK 6 ]] y al revés[[
+    PAPER 0 : INK 7 : NEWLINE : NEWLINE
+]]Pulsa una tecla.[[
+    WAITKEY
+    GOTO menu
+
+/* --------------------------------------------------------------- paleta */
+LABEL paleta
+    PAPER 0 : INK 15 : CLEAR
+]]PALETTE cambia un color al momento, en toda la pantalla. Estas franjas son los colores 9 a 14; ahora giran:[[
+    /* Franjas de papel brillante 1 a 6: los colores 9 a 14. */
+    FOR i = 0 TO 5
+        SET k TO @i + 1
+        SET k TO @k << 3
+        FILLATTR 0, @i + @i + 6, 32, 2, @k + 64
+    NEXT i
+    FOR vuelta = 1 TO 12
+        FOR k = 0 TO 5
+            FOR i = 0 TO 5
+                PALETTE @i + 9, rojo(@i + @k), verde(@i + @k), azul(@i + @k)
+            NEXT i
+            WAIT 5
+        NEXT k
+    NEXT vuelta
+    FOR i = 0 TO 5
+        PALETTE @i + 9, rojo0(@i), verde0(@i), azul0(@i)
+    NEXT i
+    AT 0, 20 : INK 7
+]]Pulsa una tecla.[[
+    WAITKEY
+    GOTO menu
+
+/* --------------------------------------------------------------- imagen */
+LABEL imagen
+    /* A negro; se dibuja sin que se vea y FADEIN lo descubre. */
+    FADEOUT 25
+    PAPER 0 : CLEAR
+    PICTURE 0 : DISPLAY 1
+    AT 0, 19 : INK 15
+]]Una PNG de 16 colores, sin color clash.
+[[ INK 7 ]]Pulsa una tecla.[[
+    FADEIN 25
+    WAITKEY
+    FADEOUT 25
+    PAPER 0 : CLEAR
+    FADEIN 0
+    GOTO menu
+
+/* --------------------------------------------------------------- sonido */
+LABEL sonido
+    PAPER 0 : INK 15 : CLEAR
+]]Muestras y efectos
+
+[[ INK 7 ]]Las muestras suenan sin esperar, y los efectos AYFX en el segundo AY:
+
+[[OPTION GOTO trueno]]Un trueno (SAMPLE 0)
+[[OPTION GOTO izquierda]]Una campana por la izquierda
+[[OPTION GOTO derecha]]Una campana por la derecha
+[[OPTION GOTO laser]]Un láser (AYFX 0)
+[[OPTION GOTO explosion]]Una explosión (AYFX 1)
+[[OPTION GOTO moneda]]Una moneda (AYFX 2)
+[[OPTION GOTO menu]]Volver
+[[
+    CHOOSE
+
+LABEL trueno
+    SAMPLE 0 : GOTO sonido
+LABEL izquierda
+    SAMPLE 1, 64, 0 : GOTO sonido
+LABEL derecha
+    SAMPLE 1, 64, 255 : GOTO sonido
+LABEL laser
+    AYFX 0 : GOTO sonido
+LABEL explosion
+    AYFX 1 : GOTO sonido
+LABEL moneda
+    AYFX 2 : GOTO sonido
+]]

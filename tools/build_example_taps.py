@@ -47,7 +47,8 @@ def model(example):
 
 
 def tape(example):
-    return source(example).with_suffix(".tap")
+    """The program the example ships: its .tap, or its .zxv for ZX-V."""
+    return source(example).with_suffix(".zxv" if model(example) == "zxv" else ".tap")
 
 
 def sjasmplus():
@@ -67,7 +68,7 @@ def build(example, asm):
         args += [proj.target, proj.main_path, str(asm), out]
         r = subprocess.run(args, cwd=proj.root, capture_output=True, text=True)
         # A tape name has 10 characters at most, so the compiler may shorten it.
-        built = list(Path(out).glob("*.tap"))
+        built = list(Path(out).glob("*" + tape(example).suffix))
         if r.returncode != 0 or len(built) != 1:
             sys.exit(f"{example.name}: compilation failed\n{r.stdout}{r.stderr}")
         shutil.copyfile(built[0], tape(example))
