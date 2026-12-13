@@ -713,6 +713,16 @@ animarlos, cambia en cada paso `sprX`/`sprY` al siguiente fotograma de la hoja.
 Hay un ejemplo completo en `examples/sprites`: un personaje que camina por
 caracteres y una pelota que bota píxel a píxel, cada uno en su hueco.
 
+**En ZX-V, con una hoja PNG.** Si la imagen cargada con `PICTURE` es una PNG (ver
+[Target ZX-V](#target-zx-v)), el sprite conserva sus colores, píxel a píxel. En la
+máscara tapa todo píxel que no sea del color 0; también tapan los píxeles del
+sprite que no son del color 0, como su tinta en el Spectrum. Los píxeles tapados
+toman el del sprite (así, lo que la máscara tapa y el sprite no es su contorno, del
+color 0), y los demás conservan el fondo. `sprXor` hace la operación XOR con los
+índices de color (dos veces, nada) y `sprAttr` no hace nada, porque una PNG no tiene
+atributos. Las celdas que pinta quedan como las de una PNG: los comandos de
+atributos no las tocan. Funciona igual con `sprites_px.cyd`.
+
 Hay 4 huecos de 8 caracteres (un sprite de 2x3 que no está alineado toca 2x4
 celdas); las constantes `SPR_SLOTS` y `SPR_SLOT_CHARS` del fichero los cambian, a 9
 bytes por carácter. En total ocupa unos 1030 bytes (730 de código y 300 de huecos),
@@ -801,6 +811,8 @@ doble de texto por pantalla. Las imágenes `.scr` ocupan su tamaño real
   cambia cualquiera de los 16 colores.
 - [`FADEOUT`](#fadeout-varexpression) con un solo valor funde toda la pantalla a
   negro, y [`FADEIN`](#fadein-varexpression) la devuelve a sus colores.
+- Las librerías de sprites aceptan una hoja PNG: el sprite conserva sus colores
+  (ver [`sprites.cyd`](#spritescyd--sprites-con-máscara)).
 
 - [`SAMPLE`](#sample-varexpression) toca una muestra digitalizada (un `.wav`) a la vez
   que la música, sin esperar a que acabe.

@@ -129,6 +129,10 @@ void scr_cell_restore(int cx, int cy, const uint32_t *words, const uint8_t *bits
                       uint8_t native);
 uint8_t img_bits_get(int x, int y);
 uint8_t img_attr_get(int x, int y);
+int img_native(void);
+uint32_t img_pix_get(int x, int y);
+uint32_t scr_word_get(int cx, int py);
+void scr_word_set(int cx, int py, uint32_t w, uint32_t mask);
 
 /* natives.c */
 void natives_init(void);

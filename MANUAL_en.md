@@ -713,6 +713,16 @@ of the sheet each step.
 There is a complete example in `examples/sprites`: a character walking by
 characters and a ball bouncing pixel by pixel, each in its own slot.
 
+**On ZX-V, with a PNG sheet.** If the picture loaded with `PICTURE` is a PNG (see
+[ZX-V target](#zx-v-target)), the sprite keeps its colors, pixel by pixel. In the
+mask every pixel that isn't color 0 covers; so do the sprite's pixels that aren't
+color 0, as its ink does on the Spectrum. The covered pixels take the sprite's (so
+what the mask covers and the sprite doesn't is its outline, in color 0), and the
+rest keep the background. `sprXor` XORs the color indexes (twice, nothing) and
+`sprAttr` does nothing, since a PNG has no attributes. The cells it draws become
+like those of a PNG: the attribute commands leave them alone. It works the same
+with `sprites_px.cyd`.
+
 There are 4 slots of 8 characters (a 2x3 sprite that isn't aligned touches 2x4
 cells); the `SPR_SLOTS` and `SPR_SLOT_CHARS` constants in the file change them, at 9
 bytes per character. In all it takes about 1030 bytes (730 of code and 300 of
@@ -800,6 +810,8 @@ and `BLIT` places them anywhere.
   changes any of the 16 colors.
 - [`FADEOUT`](#fadeout-varexpression) with a single value fades the whole screen
   to black, and [`FADEIN`](#fadein-varexpression) brings its colors back.
+- The sprite libraries take a PNG sheet: the sprite keeps its colors (see
+  [`sprites.cyd`](#spritescyd--masked-sprites)).
 
 - [`SAMPLE`](#sample-varexpression) plays a digitized sample (a `.wav`) along
   with the music, without waiting for it to end.

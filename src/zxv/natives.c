@@ -274,6 +274,60 @@ static void spr_line(int l, uint8_t *spr, uint8_t *mask, int with_mask)
     }
 }
 
+/*
+ * A sprite sheet in a native picture (a PNG) on ZX-V: the sprite's pixels
+ * keep their colours. A pixel of the mask that isn't colour 0 covers, and so
+ * does one of the sprite that isn't 0 (as its ink does on the Spectrum):
+ * those take the sprite's pixel; the rest keep the screen's. XOR goes on the
+ * colour indexes (twice, nothing). No attributes: sprAttr does nothing.
+ */
+static uint32_t nibbles(uint32_t w)
+{
+    uint32_t m = 0;
+    for (int i = 0; i < 8; i++)
+        if ((w >> (4 * i)) & 15)
+            m |= 0xFu << (4 * i);
+    return m;
+}
+
+/* A row of words of the picture, s_shift pixels to the right as spr_shrow:
+ * n words in, n + 1 out when shifted. */
+static void spr_wrow(int x, int y, int n, uint32_t *out)
+{
+    if (!s_shift) {
+        for (int i = 0; i < n; i++)
+            out[i] = img_pix_get(x + i, y);
+        return;
+    }
+    int sh = 4 * s_shift;
+    uint32_t carry = 0;
+    int i;
+    for (i = 0; i < n; i++) {
+        uint32_t w = img_pix_get(x + i, y);
+        out[i] = (w << sh) | carry;
+        carry = w >> (32 - sh);
+    }
+    out[i] = carry;
+}
+
+static void spr_native(int with_mask)
+{
+    uint32_t spr[SCR_COLS_MAX + 1], mask[SCR_COLS_MAX + 1];
+    int n = s_shift ? (P(2) < s_cols ? P(2) : s_cols) : s_cols;
+    for (int l = 0; l < s_lines; l++) {
+        spr_wrow(P(0), P(1) * 8 + l, n, spr);
+        if (with_mask)
+            spr_wrow(P(4), P(5) * 8 + l, n, mask);
+        for (int c = 0; c < s_cols; c++) {
+            int cx = s_col + c, py = s_y + l;
+            if (with_mask)
+                scr_word_set(cx, py, spr[c], nibbles(mask[c]) | nibbles(spr[c]));
+            else
+                scr_word_set(cx, py, scr_word_get(cx, py) ^ spr[c], 0xFFFFFFFFu);
+        }
+    }
+}
+
 /* sprAttr = 1: the colours of each cell of the sprite whose mask isn't empty
  * to the screen cell where most of it falls (spr_attrs). */
 static void spr_attrs(void)
@@ -304,6 +358,10 @@ static uint8_t nat_sprdraw(void)
     if (!spr_clip())
         return 0;
     vram_guard();
+    if (img_native()) {
+        spr_native(1);
+        return 0;
+    }
     for (int l = 0; l < s_lines; l++) {
         spr_line(l, spr, mask, 1);
         for (int c = 0; c < s_cols; c++) {
@@ -322,6 +380,10 @@ static uint8_t nat_sprxor(void)
     if (!spr_clip())
         return 0;
     vram_guard();
+    if (img_native()) {
+        spr_native(0);
+        return 0;
+    }
     for (int l = 0; l < s_lines; l++) {
         spr_line(l, spr, 0, 0);
         for (int c = 0; c < s_cols; c++) {

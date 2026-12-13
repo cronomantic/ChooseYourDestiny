@@ -629,3 +629,36 @@ uint8_t img_attr_get(int x, int y)
         return 0;
     return s_img_attr[i];
 }
+
+/* Sprites from a native picture (a PNG): its pixels as they are, 8 to a
+ * word of 4 bpp (pixel x in the nibble 4 * (x % 8)). */
+int img_native(void)
+{
+    return s_img_kind == IMG_NATIVE;
+}
+
+uint32_t img_pix_get(int x, int y)
+{
+    int i = y * SCR_COLS + x;
+    if (s_img_kind != IMG_NATIVE || i < 0 || i >= SCR_H * SCR_COLS)
+        return 0;
+    return s_img_pix[i];
+}
+
+uint32_t scr_word_get(int cx, int py)
+{
+    if (cx < 0 || cx >= SCR_COLS || py < 0 || py >= SCR_H)
+        return 0;
+    return VRAM0[py * SCR_COLS + cx];
+}
+
+/* The pixels of `mask` (whole nibbles) take those of w; the cell becomes
+ * native, as one a PNG drew: the attribute commands leave it alone. */
+void scr_word_set(int cx, int py, uint32_t w, uint32_t mask)
+{
+    if (cx < 0 || cx >= SCR_COLS || py < 0 || py >= SCR_H)
+        return;
+    int i = py * SCR_COLS + cx;
+    VRAM0[i] = (VRAM0[i] & ~mask) | (w & mask);
+    s_native[(py >> 3) * SCR_COLS + cx] = 1;
+}

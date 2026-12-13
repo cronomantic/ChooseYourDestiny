@@ -575,3 +575,16 @@ esos comandos en los demas targets con un error claro.
   `tools/zxv*/` (el zip de la *release*, con o sin carpeta propia dentro),
   en Linux en el `tools/ZX-V-*.AppImage` mas reciente y en el `PATH`; en
   `make_adv`, tambien `ZXV_PATH`.
+
+## 13. Sprites con hoja PNG (hecho, 13 dic 2026)
+
+`sprites` y `sprites_px` con una hoja PNG (almacen nativo): el sprite copia
+los pixeles de 4 bpp de la hoja (`img_pix_get`). Tapa todo pixel de la mascara
+que no sea el color 0 y todo pixel del sprite que no sea 0 (como la tinta del
+Spectrum, `(pantalla AND NOT mascara) OR sprite`); los tapados toman el del
+sprite y el resto conserva el fondo. `sprXor` hace XOR de los indices de color;
+`sprAttr` no hace nada. `sprites_px` desplaza las palabras de 4 bpp 4 bits por
+pixel con acarreo a la siguiente columna (`spr_wrow`). Las celdas pintadas
+quedan marcadas como nativas (`scr_word_set`). `sprSave`/`sprRestore` ya
+guardaban las palabras de la VRAM y la marca nativa. Verificado en el arnes
+(`test_sprites_from_a_png_sheet`) y en el emulador de ZX-V.

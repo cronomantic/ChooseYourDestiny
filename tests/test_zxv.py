@@ -495,6 +495,50 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
                          [white, white, white, black, ink, ink, ink, paper])
         self.assertEqual(saved, plain)
 
+    def png_sprite_screens(self, lib, scenarios):
+        """Picture 0 a blue PNG on screen; picture 1 a PNG sheet: at cell (0,0)
+        a sprite of bright green in pixels 2-5 of every line, at (0,1) its
+        mask, white in pixels 1-6. Gives the screen of each scenario."""
+        std = cydc_zxv.STD_RGB
+        out = []
+        for steps in scenarios:
+            with tempfile.TemporaryDirectory() as wd:
+                img = Path(wd) / "IMAGES"
+                img.mkdir()
+                (img / "000.png").write_bytes(_png(256, 192, [[std[1]] * 256 for _ in range(192)]))
+                sheet = [[std[12] if 2 <= x <= 5 else std[0] for x in range(256)] for _ in range(8)]
+                sheet += [[std[15] if 1 <= x <= 6 else std[0] for x in range(256)] for _ in range(8)]
+                (img / "001.png").write_bytes(_png(256, 16, sheet))
+                src = (f'[[ INCLUDE LIB "{lib}.cyd"\nPICTURE 0 : DISPLAY 1 : PICTURE 1\n'
+                       "SET sprX TO 0 : SET sprY TO 0 : SET sprW TO 1 : SET sprH TO 1\n"
+                       "SET sprMX TO 0 : SET sprMY TO 1\n" + steps + "\nLABEL f : WAIT 1 : GOTO f ]]")
+                _, scr = self.run_flags(src, wd, "-img", str(img))
+                out.append(scr)
+        return out
+
+    def test_sprites_from_a_png_sheet(self):
+        """sprites and sprites_px with a PNG sheet: the sprite keeps its colours,
+        the mask's outline takes colour 0, the rest keeps the background; XOR
+        twice and save, draw, restore leave the screen as it was."""
+        std = cydc_zxv.STD_RGB
+        blue, black, green = std[1], std[0], std[12]
+        plain, drawn, xored, saved = self.png_sprite_screens("sprites", [
+            "",
+            "SET sprDX TO 5 : SET sprDY TO 5 : GOSUB sprDraw",
+            "SET sprDX TO 5 : SET sprDY TO 5 : GOSUB sprXor : GOSUB sprXor",
+            "SET sprDX TO 5 : SET sprDY TO 5 : GOSUB sprSave : GOSUB sprDraw : GOSUB sprRestore"])
+        self.assertEqual(plain[41][40], blue)
+        self.assertEqual([drawn[41][x] for x in range(39, 49)],
+                         [blue, blue, black, green, green, green, green, black, blue, blue])
+        self.assertEqual(drawn[39][42], blue)        # the line above: untouched
+        self.assertEqual(xored, plain)
+        self.assertEqual(saved, plain)
+        (drawn,) = self.png_sprite_screens("sprites_px", [
+            "SET sprDX TO 5 : SET sprPX TO 3 : SET sprDY TO 5 : GOSUB sprDraw"])
+        # 3 pixels to the right, across the edge of the cell (x = 48).
+        self.assertEqual([drawn[41][x] for x in range(42, 52)],
+                         [blue, blue, black, green, green, green, green, black, blue, blue])
+
     # -- native mode (phase 5) -----------------------------------------------
 
     def test_ink_paper_0_15(self):
