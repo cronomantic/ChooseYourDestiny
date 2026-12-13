@@ -806,7 +806,9 @@ la pantalla.
 
 **Modo 1:** con `--zxv-mode 1` la pantalla es de 512x384, 64x48 caracteres: el
 doble de texto por pantalla. Las imágenes `.scr` ocupan su tamaño real
-(32x24 caracteres) y `BLIT` las coloca donde se quiera.
+(32x24 caracteres) y `BLIT` las coloca donde se quiera. `DISPLAY` pinta solo las
+columnas de la imagen (las de una `.scr`, o las que ocupa una PNG más estrecha que
+la pantalla) y deja el resto como estaba.
 
 **Lo que solo existe en ZX-V:**
 

@@ -615,6 +615,11 @@ sus bordes. Verificado:
 - **En el emulador de ZX-V**: personajes al pixel por toda la pantalla y una
   pelota recortada en la esquina inferior derecha.
 
-Observacion de paso (no es de los sprites): en modo 1, `DISPLAY` de una `.scr`
-(o de una PNG mas estrecha que la pantalla) copia el ancho entero del almacen,
-asi que las columnas que la imagen no ocupa quedan en negro.
+Observacion de paso (no es de los sprites), ya arreglada: en modo 1, `DISPLAY`
+de una `.scr` (o de una PNG mas estrecha que la pantalla) copiaba el ancho entero
+del almacen, asi que las columnas que la imagen no ocupa quedaban en negro. Ahora
+`DISPLAY` pinta solo las columnas de la imagen (`s_img_cols`): 32 en una `.scr` y,
+en una PNG, su ancho en celdas, que el compilador pone en el byte 7 de su
+cabecera (antes reservado: un 0, como en los `.zxv` de antes, es el ancho entero).
+En modo 0 una `.scr` ocupa todo el ancho: el Spectrum no cambia
+(`test_display_covers_only_the_picture`).

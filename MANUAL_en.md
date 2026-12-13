@@ -806,7 +806,9 @@ applies to the whole screen.
 
 **Mode 1:** with `--zxv-mode 1` the screen is 512x384, 64x48 characters: twice
 the text per screen. `.scr` pictures keep their real size (32x24 characters)
-and `BLIT` places them anywhere.
+and `BLIT` places them anywhere. `DISPLAY` paints only the picture's columns
+(those of a `.scr`, or those a PNG narrower than the screen takes) and leaves the
+rest as it was.
 
 **What only exists on ZX-V:**
 

@@ -39,6 +39,7 @@ static uint8_t *s_img_attr;         /* attributes, right after the bits */
 static uint32_t s_vram1_used;
 static int s_img_kind = IMG_SPECTRUM;
 static int s_img_lines, s_img_att_rows;
+static int s_img_cols;               /* its width in cells: what DISPLAY covers */
 static int s_img_flags;
 static uint16_t s_img_palette[16];
 static int s_custom_palette;
@@ -399,6 +400,8 @@ uint8_t *scr_img_prepare(const uint8_t *head, uint32_t *max)
     s_img_lines = head[2] | head[3] << 8;
     s_img_att_rows = head[4] | head[5] << 8;
     s_img_flags = head[6];
+    /* Its width in cells (0 in the .zxv of before: the whole store). */
+    s_img_cols = head[7] && head[7] < SCR_COLS ? head[7] : SCR_COLS;
     for (int i = 0; i < 16; i++)
         s_img_palette[i] = (uint16_t)(head[8 + 2 * i] | head[9 + 2 * i] << 8);
     if (head[1] != SCR_COLS)
@@ -464,6 +467,7 @@ int scr_img_csc(const uint8_t *csc, uint32_t len)
     for (int i = 0; i < SCR_H * SCR_COLS; i++)
         s_img_pix[i] = 0;
     s_img_kind = IMG_SPECTRUM;
+    s_img_cols = SCR_COLS < 32 ? SCR_COLS : 32;     /* a .scr: 32 columns */
     s_img_lines = lines;
     s_img_att_rows = rows;
     s_img_flags = 0;
@@ -529,18 +533,23 @@ void scr_display(void)
     int lines = s_img_lines < SCR_H ? s_img_lines : SCR_H;
     vram_guard();
     native_palette();
+    /* Only the picture's columns: in mode 1 a .scr (32 columns) or a narrower
+     * PNG leaves the rest of the screen as it was. */
+    int cols = s_img_cols;
     if (s_img_kind == IMG_NATIVE) {
-        copy_cells(0, 0, SCR_COLS, rows, 0, 0, lines);
+        copy_cells(0, 0, cols, rows, 0, 0, lines);
         return;
     }
-    for (int i = 0; i < lines * SCR_COLS; i++)
-        s_bits[i] = s_img_bits[i];
-    for (int i = 0; i < rows * SCR_COLS; i++) {
-        s_attr[i] = s_img_attr[i];
-        s_native[i] = 0;
-    }
+    for (int y = 0; y < lines; y++)
+        for (int x = 0; x < cols; x++)
+            s_bits[y * SCR_COLS + x] = s_img_bits[y * SCR_COLS + x];
     for (int y = 0; y < rows; y++)
-        for (int x = 0; x < SCR_COLS; x++)
+        for (int x = 0; x < cols; x++) {
+            s_attr[y * SCR_COLS + x] = s_img_attr[y * SCR_COLS + x];
+            s_native[y * SCR_COLS + x] = 0;
+        }
+    for (int y = 0; y < rows; y++)
+        for (int x = 0; x < cols; x++)
             recolour_cell(x, y);
 }
 

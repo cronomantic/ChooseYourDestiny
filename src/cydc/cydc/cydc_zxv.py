@@ -287,7 +287,8 @@ def image_from_png(data, mode, name="picture"):
             out[y * cols * 4 + x // 2] = lo | (hi << 4)
     pal = b"".join(struct.pack("<H", _rgb565(c)) for c in palette)
     att_rows = (height + 7) // 8
-    head = struct.pack("<BBHHBB32s", IMG_NATIVE, cols, height, att_rows, flags, 0, pal)
+    # Byte 7, its width in cells: DISPLAY covers only those columns.
+    head = struct.pack("<BBHHBB32s", IMG_NATIVE, cols, height, att_rows, flags, (width + 7) // 8, pal)
     return head, bytes(out)
 
 

@@ -334,6 +334,25 @@ class TestHostRuntime(unittest.TestCase):
         for k in range(n):
             self.assertEqual(port[b + k], ref[a + k], f"step {k}")
 
+    def test_display_covers_only_the_picture(self):
+        """DISPLAY paints the picture's own columns: in mode 1 a .scr (32
+        columns) or a narrower PNG leaves the rest of the screen as it was."""
+        std = cydc_zxv.STD_RGB
+        scr = bytearray(6144) + bytearray([0x38] * 768)        # white paper
+        for name, data, extra in (("000.scr", bytes(scr), ("--zxv-mode", "1")),
+                                  ("000.png", _png(100, 40, [[std[2]] * 100] * 40), ("--zxv-mode", "1")),
+                                  ("000.png", _png(100, 40, [[std[2]] * 100] * 40), ())):
+            with self.subTest(name, mode=extra), tempfile.TemporaryDirectory() as wd:
+                img = Path(wd) / "IMAGES"
+                img.mkdir()
+                (img / name).write_bytes(data)
+                _, out = self.run_flags("[[ PAPER 1 : CLEAR : PICTURE 0 : DISPLAY 1 : WAITKEY ]]", wd,
+                                        "-img", str(img), *extra)
+                # A .scr: 256 pixels. The PNG: 100 pixels, in 13 cells (104).
+                last, cells = (255, 256) if name.endswith(".scr") else (99, 104)
+                self.assertEqual(out[5][last], std[7] if name.endswith(".scr") else std[2])
+                self.assertEqual(out[5][cells], std[1])           # the screen's paper
+
     def test_png_without_clash(self):
         with tempfile.TemporaryDirectory() as wd:
             img = Path(wd) / "IMAGES"
