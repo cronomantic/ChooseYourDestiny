@@ -39,6 +39,14 @@ jobs:
         if: runner.os == 'Linux'
         run: tools/build_emu_tools.sh
 
+      # The zxv target's runtime, built for the PC with the ZX-V SDK (the
+      # submodule external/ZX-V), so tests/test_zxv.py runs it.
+      - name: Build the ZX-V runtime for the PC
+        if: runner.os == 'Linux'
+        run: |
+          git submodule update --init --depth 1 external/ZX-V
+          make -C src/zxv host
+
       # Without this, a missing tool would just skip the emulator tests.
       - name: Check the emulator tests will run
         if: runner.os == 'Linux'
@@ -47,6 +55,10 @@ jobs:
           import emu_harness as h;
           print('sjasmplus:', h.find_sjasmplus()); print('ZEsarUX:', h.find_zesarux());
           sys.exit(0 if h.emulator_available() else 1)"
+
+      - name: Check the ZX-V runtime tests will run
+        if: runner.os == 'Linux'
+        run: test -x src/zxv/build/cyd_host
 
       # Full suite. On Windows the tests that need sjasmplus use
       # tools/sjasmplus.exe and the emulator tests skip themselves; on Linux
@@ -74,7 +86,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force output/ci | Out-Null
-          $models = @("48k", "128k", "plus3", "mld", "mld128")
+          $models = @("48k", "128k", "plus3", "mld", "mld128", "zxv")
           foreach ($m in $models) {
             python src/cydc/cydc/cydc.py -img examples/test/IMAGES -trk examples/test/TRACKS -t examples/test/tokens.json $m examples/test/test.cyd tools/sjasmplus.exe output/ci
             if ($LASTEXITCODE -ne 0) { throw "Compilation failed for $m" }
@@ -86,3 +98,4 @@ jobs:
           if (-not (Test-Path "output/ci/test.tap")) { throw "Missing TAP output" }
           if (-not (Test-Path "output/ci/test.dsk")) { throw "Missing DSK output" }
           if (-not (Test-Path "output/ci/test.MLD")) { throw "Missing MLD output" }
+          if (-not (Test-Path "output/ci/test.zxv")) { throw "Missing ZXV output" }

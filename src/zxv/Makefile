@@ -50,12 +50,18 @@ clean:
 
 .PHONY: all install clean
 
-# The runtime on the development machine (host/host.c), for fast tests.
+# The runtime on the development machine (host/host.c), for fast tests:
+# build/cyd_host.exe on Windows, build/cyd_host elsewhere (tests/test_zxv.py).
 HOST_CC ?= gcc
-build/cyd_host.exe: $(SOURCES) cyd.h host/host.c host/zxv_api.h host/zxv_bank.h | build
+ifeq ($(OS),Windows_NT)
+HOST_EXE := build/cyd_host.exe
+else
+HOST_EXE := build/cyd_host
+endif
+$(HOST_EXE): $(SOURCES) cyd.h host/host.c host/zxv_api.h host/zxv_bank.h | build
 	$(HOST_CC) -O1 -g -Wall -Wextra -std=gnu11 -DCYD_HOST -Ihost -I$(ZXV_SDK)/include -I$(ZXV_SDK)/music \
 	    $(SOURCES) host/host.c $(ZXV_SDK)/lib/inflate.c -o $@
 
-host: build/cyd_host.exe
+host: $(HOST_EXE)
 
 .PHONY: host
