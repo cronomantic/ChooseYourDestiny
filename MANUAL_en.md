@@ -723,6 +723,13 @@ rest keep the background. `sprXor` XORs the color indexes (twice, nothing) and
 like those of a PNG: the attribute commands leave them alone. It works the same
 with `sprites_px.cyd`.
 
+**On ZX-V, in mode 1** (`--zxv-mode 1`, 64x48 characters), the same routines cover
+the whole screen: `sprDX` goes up to 63 and `sprDY` up to 47, and what goes past
+the right or the bottom is clipped at those edges. Since `sprPY` is a byte, to move
+a sprite pixel by pixel below line 255 combine `sprDY` (in characters) with
+`sprPY`. A `.scr` sheet takes its usual 32x24 characters, at the top left of the
+picture store.
+
 There are 4 slots of 8 characters (a 2x3 sprite that isn't aligned touches 2x4
 cells); the `SPR_SLOTS` and `SPR_SLOT_CHARS` constants in the file change them, at 9
 bytes per character. In all it takes about 1030 bytes (730 of code and 300 of

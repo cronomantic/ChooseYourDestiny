@@ -419,7 +419,7 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
         self.assertEqual(list(flags[20:26]), [0, 0, 0, 65, 0, 88])
         self.assertTrue(any(scr[y][x] != scr[0][255] for y in range(8) for x in range(32)))
 
-    def sprite_screens(self, lib, scenarios):
+    def sprite_screens(self, lib, scenarios, *extra):
         """A background (picture 0: paper 7, a stripe of ink every other
         line) and a sheet (picture 1: cell (0,0) a sprite, (0,1) its mask,
         attribute ink 2 paper 1). Compiled once (the pictures' ZX0 takes a
@@ -447,7 +447,7 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
             img.mkdir()
             (img / "000.scr").write_bytes(bytes(bg))
             (img / "001.scr").write_bytes(bytes(sheet))
-            zxv = _build("\n".join(src) + " ]]", wd, "-img", str(img))
+            zxv = _build("\n".join(src) + " ]]", wd, "-img", str(img), *extra)
             for k in range(len(scenarios) + 1):
                 ppm = os.path.join(wd, f"s{k}.ppm")
                 subprocess.run([str(HOST), zxv, ppm, f"{k} w300"], capture_output=True, timeout=120)
@@ -479,6 +479,38 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
         self.assertEqual(saved, plain)
         self.assertEqual((flags[0], flags[1]), (0, 2))
         self.assertEqual(xored, plain)
+
+    def test_sprites_in_mode_1(self):
+        """Mode 1 (64x48 characters): sprites beyond the Spectrum's 32x24, and
+        clipped at its right and bottom edges; save, draw, restore at the
+        corner leaves the screen as it was."""
+        (_, plain), (_, far), (flags, corner), (_, saved) = self.sprite_screens("sprites_px", [
+            # Cell (50, 40) + 3 lines, with its colours: beyond 32x24.
+            "SET sprDX TO 50 : SET sprDY TO 40 : SET sprPY TO 3 : SET sprAttr TO 1 : GOSUB sprDraw",
+            # The last column and the last 4 lines, 3 pixels in: clipped.
+            "SET sprDX TO 63 : SET sprPX TO 3 : SET sprDY TO 47 : SET sprPY TO 4 : SET sprW TO 2 : "
+            "GOSUB sprDraw : SET 0 TO @sprErr",
+            "SET sprDX TO 63 : SET sprPX TO 3 : SET sprDY TO 47 : SET sprPY TO 4 : SET sprW TO 2 : "
+            "SET sprAttr TO 1 : GOSUB sprSave : GOSUB sprDraw : GOSUB sprRestore"], "--zxv-mode", "1")
+        self.assertEqual((len(plain[0]), len(plain)), (512, 384))
+        ink, paper = cydc_zxv.STD_RGB[2], cydc_zxv.STD_RGB[1]
+        # Mask 7E, sprite 3C at x = 400, line 323, in the sprite's colours.
+        self.assertEqual([far[323][400 + i] for i in range(8)],
+                         [paper, paper, ink, ink, ink, ink, paper, paper])
+        self.assertEqual(far[323][399], plain[323][399])
+        # x = 507 (shift 3): the mask covers 508-511, the sprite 509-511, and
+        # the rest is cut; lines 380-383. Without sprAttr, the cell's colours:
+        # 508 is paper (as before), 509-511 ink.
+        for line in (380, 383):
+            row = corner[line]
+            self.assertEqual(row[507], plain[line][507])
+            self.assertEqual(row[508], plain[line][508])
+            self.assertEqual(row[509], row[510])
+            self.assertEqual(row[510], row[511])
+            self.assertNotEqual(row[509], plain[line][509])
+        self.assertEqual(corner[379], plain[379])            # above: untouched
+        self.assertEqual(flags[0], 0)
+        self.assertEqual(saved, plain)
 
     def test_sprites_px(self):
         """sprites_px: the X to the pixel, the sprite shifted into a column

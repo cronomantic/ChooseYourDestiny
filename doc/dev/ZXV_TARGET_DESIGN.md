@@ -598,3 +598,23 @@ guardaban las palabras de la VRAM y la marca nativa. Verificado en el arnes
 - **Ruta del emulador en la GUI**: "Emulador de ZX-V" en "Este ordenador" (clave
   global `zxv_emulator`). Si se da, se usa ese; si no existe, la GUI lo dice y no
   lanza nada; vacio, se busca como antes (`tools/`, `PATH`).
+
+## 15. Sprites en modo 1 (verificado, 13 dic 2026)
+
+Las rutinas de `natives.c` usan la geometria del modo (`SCR_COLS`, `SCR_ROWS`,
+`SCR_W`, `SCR_H`), asi que en modo 1 cubren los 64x48 caracteres y recortan en
+sus bordes. Verificado:
+
+- **Oraculo contra el modo 0** (ya comprobado contra el Spectrum): 6 programas
+  aleatorios de 70 operaciones (3 de `sprites`, 3 de `sprites_px`) que caben
+  enteros en 256x192 dan en modo 1 la misma esquina de 256x192, pixel a pixel, y
+  las mismas variables.
+- **Lo propio del modo 1** (`test_sprites_in_mode_1`): un sprite en la celda
+  (50, 40) con sus colores, otro desplazado 3 pixeles en la ultima columna y las
+  ultimas 4 lineas (recortado), y `sprSave`/`sprDraw`/`sprRestore` en esa esquina.
+- **En el emulador de ZX-V**: personajes al pixel por toda la pantalla y una
+  pelota recortada en la esquina inferior derecha.
+
+Observacion de paso (no es de los sprites): en modo 1, `DISPLAY` de una `.scr`
+(o de una PNG mas estrecha que la pantalla) copia el ancho entero del almacen,
+asi que las columnas que la imagen no ocupa quedan en negro.

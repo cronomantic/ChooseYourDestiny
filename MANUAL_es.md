@@ -723,6 +723,13 @@ color 0), y los demás conservan el fondo. `sprXor` hace la operación XOR con l
 atributos. Las celdas que pinta quedan como las de una PNG: los comandos de
 atributos no las tocan. Funciona igual con `sprites_px.cyd`.
 
+**En ZX-V, en modo 1** (`--zxv-mode 1`, 64x48 caracteres), las mismas rutinas
+cubren toda la pantalla: `sprDX` llega a 63 y `sprDY` a 47, y lo que sale por la
+derecha o por abajo se recorta en esos bordes. Como `sprPY` es un byte, para mover
+un sprite píxel a píxel por debajo de la línea 255 combina `sprDY` (en caracteres)
+con `sprPY`. Una hoja `.scr` ocupa sus 32x24 caracteres de siempre, arriba a la
+izquierda del almacén de imágenes.
+
 Hay 4 huecos de 8 caracteres (un sprite de 2x3 que no está alineado toca 2x4
 celdas); las constantes `SPR_SLOTS` y `SPR_SLOT_CHARS` del fichero los cambian, a 9
 bytes por carácter. En total ocupa unos 1030 bytes (730 de código y 300 de huecos),
