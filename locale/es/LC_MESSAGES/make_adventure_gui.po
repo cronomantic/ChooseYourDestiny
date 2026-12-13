@@ -130,8 +130,8 @@ msgid "Do nothing"
 msgstr "No hacer nada"
 
 #: make_adventure_gui.py:455
-msgid "Internal (Zesarux in ./tools/zesarux/)"
-msgstr "Interno (Zesarux en ./tools/zesarux/)"
+msgid "Internal (ZEsarUX in ./tools/; for ZX-V, its emulator)"
+msgstr "Interno (ZEsarUX en ./tools/; para ZX-V, su emulador)"
 
 #: make_adventure_gui.py:456
 msgid "System default application"
@@ -701,5 +701,13 @@ msgid "ZX-V's mode 1: twice the text per screen. Without it, the Spectrum's 256x
 msgstr "El modo 1 de ZX-V: el doble de texto por pantalla. Sin él, los 256x192 del Spectrum."
 
 #: make_adventure_gui.py
-msgid "ZEsarUX can't run ZX-V programs. Copy the .zxv file to the ZX-V's card (or its emulator's folder) and LOAD it, or use the default application."
-msgstr "ZEsarUX no ejecuta programas de ZX-V. Copia el fichero .zxv a la tarjeta de la ZX-V (o a la carpeta de su emulador) y cárgalo con LOAD, o usa la aplicación por defecto."
+msgid "The ZX-V emulator was not found in {} (a zxv or ZX-V* folder) or on the PATH. Download it from https://github.com/cronomantic/ZX-V/releases"
+msgstr "No se ha encontrado el emulador de ZX-V en {} (una carpeta zxv o ZX-V*) ni en el PATH. Descárgalo de https://github.com/cronomantic/ZX-V/releases"
+
+#: make_adventure_gui.py
+msgid "Launching the ZX-V emulator: {} {}"
+msgstr "Lanzando el emulador de ZX-V: {} {}"
+
+#: make_adventure_gui.py
+msgid "Failed to launch the ZX-V emulator: {}"
+msgstr "No se ha podido lanzar el emulador de ZX-V: {}"

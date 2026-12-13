@@ -227,6 +227,24 @@ class TestHelpers(unittest.TestCase):
             plain = make("zesarux")
             self.assertEqual(gui.find_zesarux(wd), plain)  # the old place first
 
+    def test_zxv_emulator_is_found_under_tools(self):
+        exe = "zxv.exe" if os.name == "nt" else "zxv"
+        with tempfile.TemporaryDirectory() as wd:
+            def make(*folders):
+                path = os.path.join(wd, *folders)
+                os.makedirs(path)
+                open(os.path.join(path, exe), "w").close()
+                return os.path.join(path, exe)
+
+            make("ZX-V-0.13.0")
+            newest = make("ZX-V-1.0.1", "zxv-windows-x64")   # a folder of its own inside
+            self.assertEqual(gui.find_zxv(wd), newest)
+            plain = make("zxv")
+            self.assertEqual(gui.find_zxv(wd), plain)
+            game = os.path.join(wd, "OUT", "juego.zxv")
+            self.assertEqual(gui.zxv_arguments(game, os.path.join(wd, "OUT")),
+                             ["--sd", os.path.join(wd, "OUT"), game])
+
 
 @unittest.skipIf(gui is None, "tkinter not available")
 @unittest.skipUnless(emulator_available(), "sjasmplus/ZEsarUX not available under tools/")

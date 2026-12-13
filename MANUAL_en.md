@@ -2521,6 +2521,7 @@ SET RUN_EMULATOR=none
 
 REM Path to zesarux.exe (internal). Empty: .\tools\zesarux\, the newest .\tools\ZEsarUX*\ or the PATH
 SET ZESARUX_PATH=
+SET ZXV_PATH=
 
 REM Backup the main .cyd file after compilation, to the project's BACKUP folder
 REM (yes/no; empty: the project's "backup" setting)
@@ -2541,9 +2542,10 @@ SET BACKUP_MAX_FILES=0
 - The variable `CYDC_EXTRA_PARAMS` is used to add extra parameters to [make_adventure.py](#make_adventurepy-cli-helper).
 - The variable `RUN_EMULATOR` indicates if we want the compiled program to be executed under an emulator with the following possible values:
 -- none: If we do not want it to do this.
--- internal: Executes the compiled file under ZEsarUX (see `ZESARUX_PATH`). The +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges or ZX-V programs (`zxv`): the script says so and launches nothing.
+-- internal: Executes the compiled file under ZEsarUX (see `ZESARUX_PATH`). The +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges: the script says so and launches nothing. With the `zxv` target it launches the ZX-V emulator (see `ZXV_PATH`), with the output folder as its SD card.
 -- default: If the file extension is associated under Windows with another emulator, it will be executed with this one.
 - The variable `ZESARUX_PATH` is the path to `zesarux.exe` for `internal`. If left empty, it is looked for in `.\tools\zesarux\`, then in the `.\tools\ZEsarUX*\` folder with the highest version (for example `.\tools\ZEsarUX_windows-13.0\`) and last on the `PATH`.
+- The variable `ZXV_PATH` is the path to `zxv.exe`, the ZX-V emulator, for `internal` with the `zxv` target. If left empty, it is looked for in `.\tools\zxv\`, then in a `.\tools\ZX-V*\` or `.\tools\zxv*\` folder (the zip of its [published version](https://github.com/cronomantic/ZX-V/releases) unpacked there) and last on the `PATH`.
 - The variable `BACKUP_CYD` with the value `yes` makes a backup copy of the main script inside the project's `BACKUP` folder after each build. Each copy adds the date on which it was created to the file name. Empty, the project's `backup` setting is used.
 - The variable `BACKUP_MAX_FILES` limits how many backups are kept per game (`0` means unlimited).
 
@@ -2604,7 +2606,7 @@ export CYD_LANG=es
 | **Project** | Folder (New…, Open…, Recent), Main file, Game name, Target (48k/128k/plus3/mld/mld128/esxdos/zxv) |
 | **Paths** | The project's (relative to its folder): output folder, images, tracks, SFX file, loading screen, tokens file, character set, INCLUDE / INCLUDE LIB / IMPORT folders, and ZX-V's: samples folder and AYFX bank. This computer's: SjASMPlus executable |
 | **Compiler** | Image display lines, Text abbreviation limits, Superset limit, Verbose mode, Slice texts between banks, Trim interpreter code, Show bytecode, Keep the intermediate files, Strict colon compatibility, Pause-after-load, WyzTracker support, 720 KB disk, 512x384 screen (ZX-V) |
-| **Post-Build** | Run emulator after compilation, Backup the main script |
+| **Post-Build** | Run emulator after compilation (ZEsarUX, or the ZX-V emulator for `zxv`), Backup the main script |
 | **Appearance** | Font size, Log font family/size, Log text/background colors |
 
 All compiled output files are placed in the project's output folder, and the GUI will display detailed compilation messages for debugging if needed.
@@ -2643,6 +2645,7 @@ CUSTOM_EMULATOR_CMD="fuse \${OUTPUT_FILE}"
 # Path to ZEsarUX (used when RUN_EMULATOR=internal). Empty: ./tools/zesarux/,
 # the newest ./tools/ZEsarUX-<version>/ or the PATH
 ZESARUX_PATH=""
+ZXV_PATH=""
 
 # Backup the main .cyd file after compilation, to the project's BACKUP folder
 # (yes/no; empty: the project's "backup" setting)
@@ -2655,7 +2658,8 @@ BACKUP_MAX_FILES=0
 - `PROJECT`, `TARGET`, `GAME`, `CYDC_EXTRA_PARAMS`, `BACKUP_CYD` and `BACKUP_MAX_FILES` work as in the [Windows version](#windows-version).
 - `RUN_EMULATOR` supports `none`, `internal` (ZEsarUX), or `custom`.
 - `CUSTOM_EMULATOR_CMD` is used when `RUN_EMULATOR=custom`.
-- `ZESARUX_PATH` defines the emulator executable path for `internal` mode. If left empty, it is looked for in `./tools/zesarux/`, then in the highest `./tools/ZEsarUX-<version>/` folder (where `tools/build_emu_tools.sh` leaves it) and last on the `PATH`. As on Windows, the +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges or ZX-V programs (`zxv`): the script says so and launches nothing.
+- `ZESARUX_PATH` defines the emulator executable path for `internal` mode. If left empty, it is looked for in `./tools/zesarux/`, then in the highest `./tools/ZEsarUX-<version>/` folder (where `tools/build_emu_tools.sh` leaves it) and last on the `PATH`. As on Windows, the +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges: the script says so and launches nothing. With the `zxv` target it launches the ZX-V emulator (see `ZXV_PATH`), with the output folder as its SD card.
+- `ZXV_PATH` defines the ZX-V emulator's path for `internal` with the `zxv` target. If left empty, it is looked for in `./tools/zxv/`, then in a `./tools/ZX-V*/` or `./tools/zxv*/` folder (its release's archive unpacked there), then for the newest `./tools/ZX-V-*.AppImage` and last on the `PATH`.
 
 ### Migrating a game from an older version
 

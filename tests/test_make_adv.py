@@ -203,16 +203,39 @@ class TestInternalEmulator(unittest.TestCase):
             self.assertTrue(same_path(folder, wd / "tools" / "ZEsarUX-13.0"))
             self.assertEqual(args, BASE_ARGS + ["--machine", "P341", str(game)])
 
-    def test_zxv_builds_but_zesarux_cant_run_it(self):
+    def test_zxv_in_its_emulator_with_the_folder_as_its_card(self):
+        """zxv runs in the ZX-V emulator (the release unpacked in tools/, here
+        with a folder of its own inside), not in ZEsarUX."""
         wd = new_folder(self)
         make_project(wd, "zxv")
-        record = wd / "zesarux_run.txt"
-        fake_zesarux(wd / "tools" / "ZEsarUX-13.0", record)
+        record = wd / "zxv_run.txt"
+        fake_zesarux(wd / "tools" / "ZEsarUX-13.0", wd / "zesarux_run.txt")
+        zxv = fake_zesarux(wd / "tools" / "ZX-V-1.0.1" / "zxv-windows-x64", record)
+        zxv.rename(zxv.with_name("zxv.exe" if WINDOWS else "zxv"))
         code, output = run_script(wd)
         self.assertEqual(code, 0, output)
-        self.assertTrue((output_folder(wd) / f"{GAME}.zxv").is_file(), output)
-        self.assertIn("ZEsarUX can't run ZX-V programs", output)
-        self.assertIsNone(launch_line(output), output)
+        game = output_folder(wd) / f"{GAME}.zxv"
+        self.assertTrue(game.is_file(), output)
+        self.assertIsNone(launch_line(output), output)      # not ZEsarUX
+        lines = [ln for ln in output.splitlines() if ln.startswith("Launching the ZX-V emulator:")]
+        self.assertEqual(len(lines), 1, output)
+        if WINDOWS:
+            exe, card, run = re.findall(r'"([^"]+)"', lines[0])
+            self.assertTrue(same_path(exe, zxv.with_name("zxv.exe")), lines[0])
+        else:
+            folder, args = recorded(record)
+            self.assertEqual(args[0], "--sd")
+            card, run = args[1], args[2]
+            self.assertTrue(same_path(folder, zxv.parent))
+        self.assertTrue(same_path(card.rstrip("\\."), output_folder(wd)), lines[0])
+        self.assertTrue(same_path(run, game), lines[0])
+
+    def test_zxv_without_its_emulator(self):
+        wd = new_folder(self)
+        make_project(wd, "zxv")
+        code, output = run_script(wd)
+        self.assertEqual(code, 0, output)
+        self.assertIn("the ZX-V emulator was not found", output)
 
     def test_esxdos_with_the_folder_as_its_sd(self):
         wd, output, exe, folder, args = self.run_target("esxdos")

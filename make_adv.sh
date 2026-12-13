@@ -57,6 +57,12 @@ CUSTOM_EMULATOR_CMD="fuse \${OUTPUT_FILE}"
 # tools/build_emu_tools.sh leaves it), then on the PATH.
 ZESARUX_PATH=""
 
+# Path to the ZX-V emulator (used when RUN_EMULATOR=internal and the target is
+# zxv). Empty: look for it in ./tools/zxv/, then in a ./tools/ZX-V*/ or
+# ./tools/zxv*/ folder (the release's archive unpacked there), then for the
+# newest ./tools/ZX-V-*.AppImage, then on the PATH.
+ZXV_PATH=""
+
 # Backup the main .cyd file after compilation, to the project's BACKUP folder
 # (yes/no; empty: the project's "backup" setting)
 BACKUP_CYD=""
@@ -246,8 +252,53 @@ find_zesarux() {
     fi
 }
 
+find_zxv() {
+    if [ -n "${ZXV_PATH}" ]; then
+        case "${ZXV_PATH}" in
+            /*) echo "${ZXV_PATH}" ;;
+            *)  echo "${SCRIPT_DIR}/${ZXV_PATH}" ;;
+        esac
+        return
+    fi
+    if [ -f "${SCRIPT_DIR}/tools/zxv/zxv" ]; then
+        echo "${SCRIPT_DIR}/tools/zxv/zxv"
+        return
+    fi
+    local file
+    # The archive unpacked into a folder, with or without one of its own inside.
+    for file in "${SCRIPT_DIR}"/tools/[zZ][xX]-[vV]*/zxv "${SCRIPT_DIR}"/tools/[zZ][xX][vV]*/zxv \
+                "${SCRIPT_DIR}"/tools/[zZ][xX]-[vV]*/*/zxv "${SCRIPT_DIR}"/tools/[zZ][xX][vV]*/*/zxv; do
+        if [ -f "${file}" ]; then
+            echo "${file}"
+            return
+        fi
+    done
+    file=$(ls -1 "${SCRIPT_DIR}"/tools/[zZ][xX]-[vV]-*.[aA]pp[iI]mage 2>/dev/null | sort -V | tail -n 1)
+    if [ -n "${file}" ]; then
+        echo "${file}"
+    else
+        command -v zxv || true
+    fi
+}
+
 # Run emulator if configured
-if [ "${RUN_EMULATOR}" == "internal" ]; then
+if [ "${RUN_EMULATOR}" == "internal" ] && [ "${TARGET}" == "zxv" ]; then
+    echo ""
+    echo "Launching with the ZX-V emulator..."
+    ZXV="$(find_zxv)"
+    if [ -z "${ZXV}" ] || [ ! -f "${ZXV}" ]; then
+        echo "Warning: the ZX-V emulator was not found (${ZXV_PATH:-tools/zxv/, tools/ZX-V*/, tools/ZX-V-*.AppImage or the PATH})"
+        echo "Please download it from https://github.com/cronomantic/ZX-V/releases"
+        echo "or set ZXV_PATH in this script."
+    elif [ -z "${OUTPUT_FILE}" ]; then
+        echo "Warning: compiled file not found for ${GAME} (${TARGET})."
+    else
+        # The output folder is its SD card: it loads the game with LOAD, and the
+        # saved games go there too.
+        echo "Launching the ZX-V emulator: ${ZXV} --sd ${CYD_OUTPUT} ${OUTPUT_FILE}"
+        (cd "$(dirname "${ZXV}")" && exec "${ZXV}" --sd "${CYD_OUTPUT}" "${OUTPUT_FILE}") &
+    fi
+elif [ "${RUN_EMULATOR}" == "internal" ]; then
     echo ""
     echo "Launching with ZEsarUX emulator..."
     ZESARUX="$(find_zesarux)"
@@ -255,9 +306,6 @@ if [ "${RUN_EMULATOR}" == "internal" ]; then
     if [ "${TARGET}" == "mld" ] || [ "${TARGET}" == "mld128" ]; then
         echo "Warning: internal emulator launch is not configured for MLD cartridges."
         echo "         Use RUN_EMULATOR=custom or load ${OUTPUT_FILE} manually."
-    elif [ "${TARGET}" == "zxv" ]; then
-        echo "Warning: ZEsarUX can't run ZX-V programs. Copy ${OUTPUT_FILE} to the ZX-V's"
-        echo "         card (or its emulator's folder) and LOAD it, or use RUN_EMULATOR=custom."
     elif [ -z "${ZESARUX}" ] || [ ! -f "${ZESARUX}" ]; then
         echo "Warning: ZEsarUX not found (${ZESARUX_PATH:-tools/zesarux/, tools/ZEsarUX-*/ or the PATH})"
         echo "Please download ZEsarUX from https://github.com/chernandezba/zesarux/releases,"

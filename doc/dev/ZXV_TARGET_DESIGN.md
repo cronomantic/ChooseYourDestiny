@@ -567,5 +567,11 @@ esos comandos en los demas targets con un error claro.
   `RUN_EMULATOR=internal`, avisan de que ZEsarUX no lo ejecuta, como con MLD.
   La GUI tiene el target (tercera fila), las dos rutas y la casilla del modo
   1, activa solo con `zxv`; "Ejecutar" con el emulador interno avisa igual.
-  El emulador de ZX-V es publico desde su 1.0 (en las *releases* de su
-  repositorio); lanzarlo desde la GUI y `make_adv` queda pendiente.
+- **Lanzar el emulador de ZX-V** (13 dic 2026, ya publico): con "Interno"
+  en la GUI y `RUN_EMULATOR=internal` en `make_adv`, el target `zxv` se abre
+  en `zxv` (`zxv.exe` en Windows) con `--sd CARPETA_DE_SALIDA juego.zxv`: la
+  carpeta de salida es la tarjeta, asi que lo carga con `LOAD` y las partidas
+  se guardan alli. Se busca en `tools/zxv/`, en una carpeta `tools/ZX-V*/` o
+  `tools/zxv*/` (el zip de la *release*, con o sin carpeta propia dentro),
+  en Linux en el `tools/ZX-V-*.AppImage` mas reciente y en el `PATH`; en
+  `make_adv`, tambien `ZXV_PATH`.

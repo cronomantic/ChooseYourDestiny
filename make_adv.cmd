@@ -49,6 +49,11 @@ REM .\tools\zesarux\, then in the newest .\tools\ZEsarUX*\ (for example
 REM .\tools\ZEsarUX_win-13.0\), then on the PATH.
 SET ZESARUX_PATH=
 
+REM Path to the ZX-V emulator, zxv.exe (used when RUN_EMULATOR=internal and the
+REM target is zxv). Empty: look for it in .\tools\zxv\, then in a .\tools\ZX-V*\
+REM or .\tools\zxv*\ folder (the release's zip unpacked there), then on the PATH.
+SET ZXV_PATH=
+
 REM Backup the main .cyd file after compilation, to the project's BACKUP folder
 REM (yes/no; empty: the project's "backup" setting)
 SET BACKUP_CYD=
@@ -193,10 +198,10 @@ GOTO END
 
 :RUN_INTERNAL
 ECHO.
+IF "%TARGET%"=="zxv" GOTO RUN_ZXV
 ECHO Launching with ZEsarUX emulator...
 IF "%TARGET%"=="mld" GOTO NO_MLD
 IF "%TARGET%"=="mld128" GOTO NO_MLD
-IF "%TARGET%"=="zxv" GOTO NO_ZXV
 CALL :FIND_OUTPUT
 IF NOT DEFINED OUTPUT_FILE GOTO NO_OUTPUT
 CALL :FIND_ZESARUX
@@ -224,9 +229,24 @@ ECHO Warning: internal emulator launch is not configured for MLD cartridges.
 ECHO          Use RUN_EMULATOR=default or load the .MLD file manually.
 GOTO END
 
+:RUN_ZXV
+REM The ZX-V emulator, with the output folder as its SD card: it loads the game
+REM with LOAD, and the saved games go there too.
+CALL :FIND_OUTPUT
+IF NOT DEFINED OUTPUT_FILE GOTO NO_OUTPUT
+CALL :FIND_ZXV
+IF NOT DEFINED ZXV GOTO NO_ZXV
+IF NOT EXIST "%ZXV%" GOTO NO_ZXV
+ECHO Launching the ZX-V emulator: "%ZXV%" --sd "%CYD_OUTPUT%\." "%OUTPUT_FILE%"
+FOR %%F IN ("%ZXV%") DO PUSHD "%%~dpF"
+START "ZX-V - %GAME%" "%ZXV%" --sd "%CYD_OUTPUT%\." "%OUTPUT_FILE%"
+POPD
+GOTO END
+
 :NO_ZXV
-ECHO Warning: ZEsarUX can't run ZX-V programs. Copy the .zxv file to the ZX-V's
-ECHO          card (or its emulator's folder) and LOAD it, or use RUN_EMULATOR=default.
+ECHO Warning: the ZX-V emulator was not found (ZXV_PATH, tools\zxv\, tools\ZX-V*\ or the PATH).
+ECHO Please download it from https://github.com/cronomantic/ZX-V/releases
+ECHO or set ZXV_PATH in this script.
 GOTO END
 
 :NO_OUTPUT
@@ -283,6 +303,25 @@ SET ZESARUX_BEST=-1
 FOR /D %%D IN ("%SCRIPT_DIR%tools\ZEsarUX*") DO IF EXIST "%%~fD\zesarux.exe" CALL :ZESARUX_VERSION "%%~fD" "%%~nxD"
 IF DEFINED ZESARUX GOTO :EOF
 FOR /F "delims=" %%P IN ('WHERE zesarux.exe 2^>NUL') DO IF NOT DEFINED ZESARUX SET "ZESARUX=%%P"
+GOTO :EOF
+
+:FIND_ZXV
+SET "ZXV="
+IF NOT DEFINED ZXV_PATH GOTO FIND_ZXV_TOOLS
+PUSHD "%SCRIPT_DIR%"
+FOR %%F IN ("%ZXV_PATH%") DO SET "ZXV=%%~fF"
+POPD
+GOTO :EOF
+:FIND_ZXV_TOOLS
+IF EXIST "%SCRIPT_DIR%tools\zxv\zxv.exe" SET "ZXV=%SCRIPT_DIR%tools\zxv\zxv.exe"
+IF DEFINED ZXV GOTO :EOF
+REM The zip unpacked into a folder, with or without one of its own inside.
+FOR /D %%D IN ("%SCRIPT_DIR%tools\ZX-V*" "%SCRIPT_DIR%tools\zxv*") DO (
+    IF EXIST "%%~fD\zxv.exe" SET "ZXV=%%~fD\zxv.exe"
+    FOR /D %%E IN ("%%~fD\*") DO IF EXIST "%%~fE\zxv.exe" SET "ZXV=%%~fE\zxv.exe"
+)
+IF DEFINED ZXV GOTO :EOF
+FOR /F "delims=" %%P IN ('WHERE zxv.exe 2^>NUL') DO IF NOT DEFINED ZXV SET "ZXV=%%P"
 GOTO :EOF
 
 REM %1 the folder, %2 its name ("ZEsarUX_win-13.0"): its number is what goes

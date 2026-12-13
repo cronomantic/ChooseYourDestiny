@@ -536,6 +536,42 @@ def find_zesarux(tools_path):
     return shutil.which("zesarux")
 
 
+def find_zxv(tools_path):
+    """The ZX-V emulator to run a zxv game with, or None: tools/zxv/, else the
+    newest tools/ZX-V*/ or tools/zxv*/ folder (the release's zip unpacked
+    there, with or without a folder of its own inside), else on Linux the
+    newest tools/ZX-V-*.AppImage, else the one on the PATH."""
+    exe = "zxv.exe" if os.name == "nt" else "zxv"
+    try:
+        entries = os.listdir(tools_path)
+    except OSError:
+        entries = []
+    version = lambda d: [int(n) for n in re.findall(r"\d+", d)]
+    dirs = [d for d in entries if os.path.isdir(os.path.join(tools_path, d))
+            and d.lower().replace("-", "").startswith("zxv")]
+    plain = [d for d in dirs if d.lower() == "zxv"]
+    others = sorted((d for d in dirs if d.lower() != "zxv"), reverse=True, key=version)
+    for d in plain + others:
+        top = os.path.join(tools_path, d)
+        for folder in [top] + sorted(os.path.join(top, s) for s in os.listdir(top)):
+            path = os.path.join(folder, exe)
+            if os.path.isfile(path):
+                return os.path.abspath(path)
+    if os.name != "nt":
+        images = sorted((e for e in entries if e.lower().startswith("zx-v")
+                         and e.lower().endswith(".appimage")), reverse=True, key=version)
+        if images:
+            return os.path.abspath(os.path.join(tools_path, images[0]))
+    return shutil.which("zxv")
+
+
+def zxv_arguments(compiled_file, output_path):
+    """The ZX-V emulator's arguments to run compiled_file: the output folder
+    is its SD card, so it loads the game with LOAD (and its saved games go
+    there too)."""
+    return ["--sd", os.path.abspath(output_path), os.path.abspath(compiled_file)]
+
+
 # ZEsarUX machine per target (esxdos: divMMC on a 128K).
 ZESARUX_MACHINES = {"plus3": "P341", "128k": "128k", "48k": "48k", "esxdos": "128k"}
 
@@ -1020,7 +1056,7 @@ class SettingsDialog(tk.Toplevel):
         emu_frame.pack(fill=tk.X, **pad)
         for val, label in [
             ("none", _("Do nothing")),
-            ("internal", _("Internal (Zesarux in ./tools/zesarux/)")),
+            ("internal", _("Internal (ZEsarUX in ./tools/; for ZX-V, its emulator)")),
             ("default", _("System default application")),
         ]:
             ttk.Radiobutton(
@@ -2151,21 +2187,26 @@ class MakeAdventureGUI:
             except Exception as exc:
                 self._log(_("Failed to open file: {}").format(exc))
 
+        elif run_mode == "internal" and model == "zxv":
+            zxv = find_zxv(self.paths["tools_path"])
+            if zxv is None:
+                self._log(_("The ZX-V emulator was not found in {} (a zxv or ZX-V* folder) "
+                            "or on the PATH. Download it from "
+                            "https://github.com/cronomantic/ZX-V/releases").format(
+                    self.paths["tools_path"]))
+                return
+            zparams = zxv_arguments(compiled_file, output_path)
+            self._log(_("Launching the ZX-V emulator: {} {}").format(zxv, ' '.join(zparams)))
+            try:
+                subprocess.Popen([zxv] + zparams, cwd=os.path.dirname(zxv))
+            except Exception as exc:
+                self._log(_("Failed to launch the ZX-V emulator: {}").format(exc))
+
         elif run_mode == "internal":
             zesarux = find_zesarux(self.paths["tools_path"])
             if zesarux is None:
                 self._log(_("ZEsarUX not found in {} (a zesarux or ZEsarUX-* folder) "
                             "or on the PATH.").format(self.paths["tools_path"]))
-                return
-
-            if model == "zxv":
-                self._log(
-                    _(
-                        "ZEsarUX can't run ZX-V programs. Copy the .zxv file to "
-                        "the ZX-V's card (or its emulator's folder) and LOAD it, "
-                        "or use the default application."
-                    )
-                )
                 return
 
             if model == "mld" or model == "mld128":
