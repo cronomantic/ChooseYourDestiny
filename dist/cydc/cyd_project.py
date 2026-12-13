@@ -182,8 +182,13 @@ def read_ini(path):
     """{key: value} of a cyd_project.ini (keys in any of its sections)."""
     parser = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=None)
     parser.optionxform = str  # keys as written
-    with open(path, encoding="utf-8") as f:
-        parser.read_file(f)
+    with open(path, encoding="utf-8-sig") as f:  # -sig: a BOM is no section header
+        try:
+            parser.read_file(f)
+        except configparser.Error as e:
+            # The first wrong line: lineno, or in a ParsingError its errors [(lineno, line)].
+            line = getattr(e, "lineno", None) or next(iter(getattr(e, "errors", [])), (None,))[0]
+            raise ProjectError("bad_ini", f"{path}, line {line}" if line else path) from None
     values = {}
     for section in parser.sections():
         for key, value in parser.items(section):
@@ -285,7 +290,7 @@ def save(project, values):
     path = project.ini_path
     text = ""
     if os.path.isfile(path):
-        with open(path, encoding="utf-8", newline="") as f:
+        with open(path, encoding="utf-8-sig", newline="") as f:
             text = f.read()
     else:
         text = "; Choose Your Destiny project. Paths are relative to this folder.\n"

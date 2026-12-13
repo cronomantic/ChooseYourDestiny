@@ -243,7 +243,7 @@ def load_settings(curr_path):
     try:
         parser = cyd_project.configparser.ConfigParser(interpolation=None)
         parser.optionxform = str
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:
             parser.read_file(f)
         return dict(parser.items("gui")) if parser.has_section("gui") else {}
     except (cyd_project.configparser.Error, OSError):
@@ -256,7 +256,7 @@ def save_settings(curr_path, data):
     try:
         text = ""
         if os.path.isfile(path):
-            with open(path, encoding="utf-8", newline="") as f:
+            with open(path, encoding="utf-8-sig", newline="") as f:
                 text = f.read()
         else:
             text = "; Choose Your Destiny GUI settings for this computer.\n[gui]\n"
@@ -1472,7 +1472,7 @@ class MakeAdventureGUI:
         if os.path.isfile(self.project.ini_path):
             try:
                 present = set(cyd_project.read_ini(self.project.ini_path))
-            except (cyd_project.configparser.Error, OSError):
+            except (cyd_project.ProjectError, OSError):
                 present = set()
         to_save = {k: v for k, v in values.items()
                    if k in present or v != cyd_project.DEFAULTS.get(k, "")}
@@ -1517,6 +1517,7 @@ class MakeAdventureGUI:
             "file_exists": _("The file already exists:"),
             "bad_target": _("Unknown target:"),
             "bad_number": _("Invalid number in cyd_project.ini:"),
+            "bad_ini": _("Malformed cyd_project.ini (it is made of [sections] and key = value lines):"),
         }
         text = messages.get(e.code, _("Error"))
         return text if e.code == "install_root" else f"{text}\n{e.detail}"

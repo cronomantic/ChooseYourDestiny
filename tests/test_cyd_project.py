@@ -69,6 +69,21 @@ class TestSettings(TempDir):
             cyd_project.load(str(self.dir)).target
         self.assertEqual(ctx.exception.code, "bad_target")
 
+    def test_file_with_bom(self):
+        # Saved as "UTF-8 with BOM" (Notepad, PowerShell 5.1's Set-Content).
+        self.write("cyd_project.ini", "﻿[project]\nmain = j.cyd\ntarget = web\n")
+        p = cyd_project.load(str(self.dir))
+        self.assertEqual((p.main, p.target), ("j.cyd", "web"))
+        cyd_project.save(p, {"target": "zxv"})
+        self.assertEqual(cyd_project.load(str(self.dir)).target, "zxv")
+
+    def test_malformed_file(self):
+        self.write("cyd_project.ini", "[project]\ntarget = web\nhola\n")
+        with self.assertRaises(cyd_project.ProjectError) as ctx:
+            cyd_project.load(str(self.dir))
+        self.assertEqual(ctx.exception.code, "bad_ini")
+        self.assertTrue(ctx.exception.detail.endswith("line 3"), ctx.exception.detail)
+
     def test_install_root(self):
         self.assertTrue(cyd_project.is_install_root(str(self.dir), str(self.dir)))
         self.assertFalse(cyd_project.is_install_root(str(self.dir / "examples"), str(self.dir)))

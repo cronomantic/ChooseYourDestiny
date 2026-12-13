@@ -172,6 +172,7 @@ def project_error_message(e):
         "no_main": _("ERROR: The project doesn't say its main .cyd file (main in cyd_project.ini) and there isn't exactly one in its folder:"),
         "bad_target": _("ERROR: Unknown target:"),
         "bad_number": _("ERROR: Invalid number in cyd_project.ini:"),
+        "bad_ini": _("ERROR: Malformed cyd_project.ini (it is made of [sections] and key = value lines):"),
         "already_a_project": _("ERROR: There is already a project in"),
         "file_exists": _("ERROR: The file already exists:"),
     }

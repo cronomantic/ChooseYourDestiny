@@ -125,6 +125,15 @@ MAP = """# chunk:address\tlocation\topcode\tcolumn
 
 @unittest.skipIf(gui is None, "tkinter not available")
 class TestHelpers(unittest.TestCase):
+    def test_settings_file_with_bom(self):
+        # Saved as "UTF-8 with BOM": before, the settings were lost without a word.
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, gui.SETTINGS_FILE), "w", encoding="utf-8-sig") as f:
+                f.write("[gui]\nlanguage = en\n")
+            self.assertEqual(gui.load_settings(d).get("language"), "en")
+            gui.save_settings(d, {"language": "es"})
+            self.assertEqual(gui.load_settings(d).get("language"), "es")
+
     def test_log_lines_are_classified(self):
         self.assertEqual(gui.classify_log_line("ERROR [PARSER]: Syntax error at g.cyd:3"),
                          "error")
