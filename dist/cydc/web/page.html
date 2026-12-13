@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="Choose Your Destiny">
+<title>{{TITLE}}</title>
+<style>
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+body { display: flex; align-items: center; justify-content: center; }
+#cyd-frame { position: relative; box-sizing: border-box; }
+#cyd-screen { display: block; width: 100%; height: 100%; image-rendering: pixelated;
+              image-rendering: crisp-edges; }
+#cyd-cover { position: absolute; inset: 0; display: flex; flex-direction: column;
+             align-items: center; justify-content: center; gap: 1em;
+             background: rgba(0, 0, 0, 0.6); color: #d7d7d7; cursor: pointer;
+             font: bold 18px/1.4 monospace; text-align: center; padding: 1em; }
+#cyd-cover h1 { margin: 0; font-size: 28px; color: #ffff00; }
+#cyd-cover[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="cyd-frame">
+<canvas id="cyd-screen" width="256" height="192"></canvas>
+<div id="cyd-cover"><h1>{{TITLE}}</h1><p id="cyd-msg"></p></div>
+</div>
+<script id="cyd-game" type="application/octet-stream">
+{{GAME}}
+</script>
+<script id="cyd-runtime">
+{{RUNTIME}}
+</script>
+<script id="cyd-synth" type="text/plain">
+{{SYNTH}}
+</script>
+<script>
+/*
+ * Choose Your Destiny - the page: the platform of the interpreter in a
+ * browser (see platform.js): the clock, the screen on a canvas, the keyboard
+ * as the Spectrum's matrix, a gamepad as a Kempston joystick, the saved games
+ * in localStorage, and the sound: the synthesizer of ZX-V (synth.js) in an
+ * AudioWorklet, fed with the timed writes of the interpreter.
+ */
+"use strict";
+(function () {
+    const es = (navigator.language || "en").toLowerCase().startsWith("es");
+    const TEXT = es
+        ? { start: "Pulsa una tecla o haz clic para empezar", end: "Fin. Pulsa para volver a empezar",
+            error: "No se puede ejecutar la aventura:" }
+        : { start: "Press a key or click to start", end: "The end. Press to start again",
+            error: "The adventure can't run:" };
+    const frame = document.getElementById("cyd-frame");
+    const canvas = document.getElementById("cyd-screen");
+    const cover = document.getElementById("cyd-cover");
+    const msg = document.getElementById("cyd-msg");
+    const ctx = canvas.getContext("2d");
+
+    /* ------------------------------------------------------- keyboard -- */
+
+    /* The Spectrum matrix: [row, bit] of each key; row 0 bit 0 is CAPS
+     * SHIFT, row 7 bit 1 SYMBOL SHIFT. */
+    const ROWS = ["\u0001zxcv", "asdfg", "qwert", "12345", "09876", "poiuy", "\u0002lkjh", " \u0003mnb"];
+    const POS = {};
+    ROWS.forEach((r, row) => { for (let bit = 0; bit < 5; bit++) POS[r[bit]] = [row, bit]; });
+    const CAPS = POS["\u0001"], ENTER = POS["\u0002"], SYM = POS["\u0003"], SPACE = POS[" "];
+    const CODES = {
+        Enter: [ENTER], NumpadEnter: [ENTER], Space: [SPACE],
+        ShiftLeft: [CAPS], ShiftRight: [CAPS], ControlLeft: [SYM], ControlRight: [SYM],
+        ArrowLeft: [CAPS, POS["5"]], ArrowDown: [CAPS, POS["6"]], ArrowUp: [CAPS, POS["7"]],
+        ArrowRight: [CAPS, POS["8"]], Backspace: [CAPS, POS["0"]], Escape: [CAPS, SPACE],
+    };
+    /* Signs typed on the PC keyboard: SYMBOL SHIFT and their key. */
+    const SIGNS = {
+        "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "&": "6", "'": "7", "(": "8", ")": "9",
+        "_": "0", "*": "b", "?": "c", "^": "h", "-": "j", "+": "k", "=": "l", ".": "m", ",": "n",
+        ";": "o", "\"": "p", "<": "r", ">": "t", "/": "v", ":": "z",
+    };
+    const down = new Map();     /* event.code -> { keys, sign } */
+    const keyrows = new Uint8Array(8).fill(0xFF);
+
+    function update_rows() {
+        keyrows.fill(0xFF);
+        let sign = false;
+        for (const k of down.values())
+            sign = sign || k.sign;
+        for (const [code, k] of down) {
+            if (sign && (code === "ShiftLeft" || code === "ShiftRight"))
+                continue;       /* the PC's shift for a sign isn't CAPS SHIFT */
+            for (const [row, bit] of k.keys)
+                keyrows[row] &= ~(1 << bit);
+        }
+    }
+
+    function keys_of(e) {
+        if (CODES[e.code])
+            return { keys: CODES[e.code], sign: false };
+        const k = e.key || "";
+        if (SIGNS[k])
+            return { keys: [SYM, POS[SIGNS[k]]], sign: true };
+        let m = /^(Key([A-Z])|Digit([0-9])|Numpad([0-9]))$/.exec(e.code);
+        if (m) {
+            const ch = (m[2] || m[3] || m[4]).toLowerCase();
+            const keys = [POS[ch]];
+            /* Caps lock on the PC: a capital is CAPS SHIFT. */
+            if (m[2] && k.length === 1 && k !== k.toLowerCase() && !e.shiftKey)
+                keys.push(CAPS);
+            return { keys, sign: false };
+        }
+        return null;
+    }
+
+    window.addEventListener("keydown", (e) => {
+        if (e.ctrlKey && !CODES[e.code] && e.key && e.key.length === 1 && !SIGNS[e.key])
+            return;             /* the browser's own shortcuts */
+        if (!running)
+            return;
+        const k = keys_of(e);
+        if (!k)
+            return;
+        e.preventDefault();
+        if (!e.repeat)
+            k.at = performance.now();
+        else if (down.has(e.code))
+            k.at = down.get(e.code).at;
+        down.set(e.code, k);
+        update_rows();
+    });
+    /* A key stays down at least HOLD ms: the interpreter reads the matrix
+     * now and then, as the Spectrum, and a quick tap would go unseen. */
+    const HOLD = 80;
+    window.addEventListener("keyup", (e) => {
+        const k = down.get(e.code);
+        if (!k)
+            return;
+        const release = () => {
+            if (down.get(e.code) === k) {
+                down.delete(e.code);
+                update_rows();
+            }
+        };
+        const left = HOLD - (performance.now() - (k.at || 0));
+        if (left > 0)
+            setTimeout(release, left);
+        else
+            release();
+    });
+    window.addEventListener("blur", () => { down.clear(); update_rows(); });
+
+    /* ------------------------------------------------------- joystick -- */
+
+    function joy() {
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        for (const p of pads) {
+            if (!p || !p.connected)
+                continue;
+            const b = (i) => p.buttons[i] && p.buttons[i].pressed;
+            const x = p.axes[0] || 0, y = p.axes[1] || 0;
+            let v = 0x8000;
+            if (b(15) || x > 0.5) v |= 0x0001;
+            if (b(14) || x < -0.5) v |= 0x0002;
+            if (b(13) || y > 0.5) v |= 0x0004;
+            if (b(12) || y < -0.5) v |= 0x0008;
+            if (b(0) || b(1) || b(2) || b(3)) v |= 0x0010;
+            return v;
+        }
+        return 0;
+    }
+
+    /* ---------------------------------------------------------- saves -- */
+
+    function save_key(name, game) {
+        return "cyd:" + game + ":" + name;
+    }
+
+    function save_write(name, bytes, game) {
+        localStorage.setItem(save_key(name, game), btoa(String.fromCharCode(...bytes)));
+        return true;
+    }
+
+    function save_read(name, game) {
+        const v = localStorage.getItem(save_key(name, game));
+        if (v === null)
+            return null;
+        return Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
+    }
+
+    /* ---------------------------------------------------------- clock -- */
+
+    const t0 = performance.now();
+    const now_us = () => (performance.now() - t0) * 1000;
+    const channel = new MessageChannel();
+    const waiting = [];
+    channel.port1.onmessage = () => { const r = waiting.shift(); if (r) r(); };
+
+    /* ---------------------------------------------------------- sound -- */
+
+    /* The writes go to the worklet in batches, each with the number of the
+     * sample it goes before: the time of the interpreter's clock taken to
+     * the audio clock (kept in step every frame). Until the sound starts
+     * (it needs a click or a key), they wait. */
+    const RATE = 48000;
+    let audio = null, node = null, offset = 0;
+    let batch = [];
+    const early = [];
+
+    function sample_at(t) {
+        return Math.round(t * RATE / 1e6 + offset);
+    }
+
+    function send(m) {
+        if (!node) {
+            early.push(m);
+            return;
+        }
+        if (m[0] === "e" || m[0] === "b")
+            m[1] = sample_at(m[1]);
+        batch.push(m);
+    }
+
+    function flush() {
+        if (node && batch.length) {
+            node.port.postMessage(batch);
+            batch = [];
+        }
+    }
+
+    async function start_audio() {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx)
+            return;
+        try {
+            audio = new Ctx({ sampleRate: RATE });
+            const code = document.getElementById("cyd-synth").textContent + `
+class CydSound extends AudioWorkletProcessor {
+    constructor() {
+        super();
+        this.s = syn_new();
+        this.q = [];
+        this.port.onmessage = (e) => {
+            for (const m of e.data) {
+                if (m[0] === "w") syn_write(this.s, m[1], m[2]);
+                else if (m[0] === "u") syn_upload(this.s, m[1], m[2]);
+                else {
+                    let i = this.q.length;
+                    while (i > 0 && this.q[i - 1][1] > m[1]) i--;
+                    this.q.splice(i, 0, m);
+                }
+            }
+        };
+    }
+    process(inputs, outputs) {
+        const out = outputs[0], left = out[0], right = out[1] || out[0];
+        const n = left.length, start = currentFrame;
+        let pos = 0;
+        while (this.q.length && this.q[0][1] < start + n) {
+            const m = this.q.shift();
+            const at = Math.max(pos, m[1] - start);
+            if (at > pos) {
+                syn_render(this.s, at - pos, left, right, pos);
+                pos = at;
+            }
+            if (m[0] === "e") syn_write(this.s, m[2], m[3]);
+            else syn_beeper(this.s, m[2]);
+        }
+        if (pos < n)
+            syn_render(this.s, n - pos, left, right, pos);
+        return true;
+    }
+}
+registerProcessor("cyd-sound", CydSound);
+`;
+            const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+            await audio.audioWorklet.addModule(url);
+            node = new AudioWorkletNode(audio, "cyd-sound", { outputChannelCount: [2] });
+            node.connect(audio.destination);
+            await audio.resume();
+            /* The sample the audio clock renders now, a little ahead. */
+            offset = audio.currentTime * RATE - now_us() * RATE / 1e6 + RATE * 0.01;
+            for (const m of early.splice(0))
+                send(m);
+            flush();
+        } catch (e) {
+            node = null;                /* no sound, but the adventure goes on */
+        }
+    }
+
+    /* Every frame: the audio clock against ours (they drift apart a little),
+     * and the batch to the worklet. */
+    function audio_frame() {
+        if (node && audio.state === "running") {
+            const want = audio.currentTime * RATE - now_us() * RATE / 1e6 + RATE * 0.01;
+            if (Math.abs(want - offset) > RATE * 0.05)
+                offset = want;
+            else
+                offset += (want - offset) * 0.01;
+        }
+        flush();
+    }
+
+    const PLAT = {
+        now_us,
+        sleep_until: (t) => new Promise((r) => setTimeout(r, Math.max(0, (t - now_us()) / 1000))),
+        idle: () => new Promise((r) => setTimeout(r, 4)),
+        breathe: () => new Promise((r) => { waiting.push(r); channel.port2.postMessage(0); }),
+        keyrows,
+        joy,
+        save_write,
+        save_read,
+        sound_event: (t, reg, val) => send(["e", t, reg, val]),
+        sound_write: (reg, val) => send(["w", reg, val]),
+        sound_upload: (dst, bytes) => send(["u", dst, bytes.slice()]),
+        beeper: (t, level) => send(["b", t, level]),
+    };
+
+    /* --------------------------------------------------------- screen -- */
+
+    const engine = cyd_engine(PLAT);
+    let image = null, rgba = null;
+
+    /* RGB565 to 8 bits a channel with the curve of the ZX-V spec (4.1). */
+    const ch5 = (v) => (v <= 27 ? Math.trunc((v * 215 + 13) / 27) : 215 + (v - 27) * 10);
+    const ch6 = (v) => (v <= 54 ? Math.trunc((v * 215 + 27) / 54) : 215 + Math.trunc(((v - 54) * 40 + 4) / 9));
+    const colours = new Uint32Array(16);
+
+    function layout() {
+        const s = engine.screen();
+        const bw = s.width / 8, bh = s.height / 8;     /* the border */
+        const w = s.width + 2 * bw, h = s.height + 2 * bh;
+        let k = Math.min(window.innerWidth / w, window.innerHeight / h);
+        if (k >= 1)
+            k = Math.floor(k);
+        frame.style.width = Math.floor(w * k) + "px";
+        frame.style.height = Math.floor(h * k) + "px";
+        frame.style.padding = Math.floor(bh * k) + "px " + Math.floor(bw * k) + "px";
+    }
+    window.addEventListener("resize", layout);
+
+    /* The 60 Hz frame hook of ZX-V: the music's next steps, also while the
+     * interpreter waits or computes. */
+    setInterval(() => {
+        if (running) {
+            engine.frame();
+            audio_frame();
+        }
+    }, 10);
+
+    function paint() {
+        const s = engine.screen();
+        if (s.dirty) {
+            engine.clean();
+            if (!image || image.width !== s.width) {
+                canvas.width = s.width;
+                canvas.height = s.height;
+                image = ctx.createImageData(s.width, s.height);
+                rgba = new Uint32Array(image.data.buffer);
+                layout();
+            }
+            for (let i = 0; i < 16; i++) {
+                const p = engine.PALETTE[i];
+                colours[i] = 0xFF000000 | ch5(p & 31) << 16 | ch6((p >> 5) & 63) << 8 | ch5(p >> 11);
+            }
+            const vram = engine.VRAM, n = s.cols * s.height;
+            for (let i = 0, o = 0; i < n; i++) {
+                const w = vram[i];
+                for (let j = 0; j < 32; j += 4)
+                    rgba[o++] = colours[(w >>> j) & 15];
+            }
+            ctx.putImageData(image, 0, 0);
+            const b = colours[s.border & 15];
+            frame.style.background = "rgb(" + (b & 255) + "," + ((b >> 8) & 255) + "," + ((b >> 16) & 255) + ")";
+        }
+        requestAnimationFrame(paint);
+    }
+
+    /* ---------------------------------------------------------- start -- */
+
+    let running = false;
+    msg.textContent = TEXT.start;
+
+    function game_bytes() {
+        const b64 = document.getElementById("cyd-game").textContent.replace(/\s+/g, "");
+        return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    }
+
+    /* The adventure ready behind the cover (and its loading screen). */
+    const ready = engine.prepare(game_bytes()).catch(
+        (e) => ({ code: -1, message: String(e && e.message || e) }));
+
+    async function go() {
+        if (running)
+            return;
+        running = true;
+        cover.hidden = true;
+        start_audio();
+        let r;
+        try {
+            r = (await ready) || await engine.run();
+        } catch (e) {
+            r = { code: -1, message: String(e && e.message || e) };
+        }
+        running = false;
+        if (audio)
+            audio.close();
+        down.clear();
+        update_rows();
+        if (r.code < 0)
+            msg.textContent = TEXT.error + " " + r.message;
+        else
+            msg.textContent = TEXT.end;
+        cover.hidden = false;
+        cover.onclick = () => location.reload();
+        window.addEventListener("keydown", () => location.reload(), { once: true });
+    }
+
+    cover.addEventListener("click", go, { once: true });
+    window.addEventListener("keydown", function first(e) {
+        window.removeEventListener("keydown", first);
+        e.preventDefault();
+        go();
+    });
+    layout();
+    requestAnimationFrame(paint);
+})();
+</script>
+</body>
+</html>

@@ -39,10 +39,12 @@ import os
 import json
 import re
 import shutil
+import webbrowser
 import subprocess
 import threading
 import datetime
 import io
+from pathlib import Path
 
 # Hide console window on Windows after successful initialization
 def hide_console_window():
@@ -485,6 +487,8 @@ def find_compiled_file(model, game_name, output_path):
         ext = ".mld"
     elif model == "zxv":
         ext = ".zxv"
+    elif model == "web":
+        ext = ".html"
     else:
         ext = ".tap"
     wanted = {n.lower() + ext for n in (game_name, game_name[:10], game_name[:8])}
@@ -835,8 +839,8 @@ class SettingsDialog(tk.Toplevel):
             (_("Loading screen (.scr):"), self.app.var_load_scr, "file"),
             (_("Tokens file:"), self.app.var_tokens_file, "file"),
             (_("Charset file:"), self.app.var_charset_file, "file"),
-            (_("Samples path (ZX-V):"), self.app.var_samples_path, "dir"),
-            (_("AYFX bank (ZX-V):"), self.app.var_ayfx_file, "file"),
+            (_("Samples path (ZX-V, web):"), self.app.var_samples_path, "dir"),
+            (_("AYFX bank (ZX-V, web):"), self.app.var_ayfx_file, "file"),
             (_("INCLUDE folders:"), self.app.var_include_paths, "dirs"),
             (_("INCLUDE LIB folders:"), self.app.var_lib_paths, "dirs"),
             (_("IMPORT folders:"), self.app.var_import_paths, "dirs"),
@@ -1009,7 +1013,7 @@ class SettingsDialog(tk.Toplevel):
                  _("Also write AUTOBOOT.BAS and ESXDOS.CFG so the game starts on "
                    "its own when the Spectrum is switched on (esxdos 0.8.7 or "
                    "later).")),
-                ("512x384 screen, 64x48 characters (ZX-V only)", app.var_zxv_mode,
+                ("512x384 screen, 64x48 characters (ZX-V and web)", app.var_zxv_mode,
                  _("ZX-V's mode 1: twice the text per screen. Without it, the "
                    "Spectrum's 256x192.")),
             ]),
@@ -1028,12 +1032,13 @@ class SettingsDialog(tk.Toplevel):
                 if var is app.var_zxv_mode:
                     zxv_mode_chk = chk
 
-        # Autoboot is ESXDOS-only and the screen mode ZX-V-only: each checkbox
-        # is enabled only while its target is selected, and cleared otherwise.
+        # Autoboot is ESXDOS-only and the screen mode of ZX-V and web: each
+        # checkbox is enabled only while its target is selected, and cleared
+        # otherwise.
         def _sync_autoboot(*_):
-            for chk, var, target, off in ((autoboot_chk, self.app.var_autoboot, "esxdos", False),
-                                          (zxv_mode_chk, self.app.var_zxv_mode, "zxv", 0)):
-                if self.app.var_target.get() == target:
+            for chk, var, targets, off in ((autoboot_chk, self.app.var_autoboot, ("esxdos",), False),
+                                           (zxv_mode_chk, self.app.var_zxv_mode, ("zxv", "web"), 0)):
+                if self.app.var_target.get() in targets:
                     chk.config(state=tk.NORMAL)
                 else:
                     chk.config(state=tk.DISABLED)
@@ -1066,7 +1071,7 @@ class SettingsDialog(tk.Toplevel):
         emu_frame.pack(fill=tk.X, **pad)
         for val, label in [
             ("none", _("Do nothing")),
-            ("internal", _("Internal (ZEsarUX in ./tools/; for ZX-V, its emulator)")),
+            ("internal", _("Internal (ZEsarUX in ./tools/; for ZX-V, its emulator; for the web, the browser)")),
             ("default", _("System default application")),
         ]:
             ttk.Radiobutton(
@@ -1758,6 +1763,7 @@ class MakeAdventureGUI:
             ("mld128", "Dandanator 128K (MLD) ⚠ exp."),
             ("esxdos", "ESXDOS/divMMC (SD)"),
             ("zxv", "ZX-V (ZXV)"),
+            ("web", "Web (HTML)"),
         ]):
             ttk.Radiobutton(
                 target_frame, text=label, variable=self.var_target, value=val
@@ -2196,6 +2202,14 @@ class MakeAdventureGUI:
             self._log(_("Opening {} with default application…").format(compiled_file))
             try:
                 open_with_system(compiled_file)
+            except Exception as exc:
+                self._log(_("Failed to open file: {}").format(exc))
+
+        elif run_mode == "internal" and model == "web":
+            # The page, in the default browser.
+            self._log(_("Opening {} in the browser…").format(compiled_file))
+            try:
+                webbrowser.open(Path(compiled_file).resolve().as_uri())
             except Exception as exc:
                 self._log(_("Failed to open file: {}").format(exc))
 

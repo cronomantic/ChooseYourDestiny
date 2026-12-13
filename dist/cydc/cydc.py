@@ -386,7 +386,7 @@ def main():
         type=int,
         choices=[0, 1],
         default=None,
-        help=_("[zxv] Screen mode: 0 = 256x192, 32x24 characters (default); 1 = 512x384, 64x48 characters"),
+        help=_("[zxv, web] Screen mode: 0 = 256x192, 32x24 characters (default); 1 = 512x384, 64x48 characters"),
     )
     target_opts.add_argument(
         "-smp",
@@ -395,7 +395,7 @@ def main():
         dest="samples_path",
         default=None,
         metavar="SAMPLES_PATH",
-        help=_("[zxv] Folder with the samples for SAMPLE: NNN.wav"),
+        help=_("[zxv, web] Folder with the samples for SAMPLE: NNN.wav"),
     )
     target_opts.add_argument(
         "-afb",
@@ -404,7 +404,7 @@ def main():
         dest="ayfx_bank",
         default=None,
         metavar="AFB_FILE",
-        help=_("[zxv] AYFX bank (.afb) for AYFX"),
+        help=_("[zxv, web] AYFX bank (.afb) for AYFX"),
     )
     arg_parser.add_argument(
         "-il",
@@ -603,8 +603,8 @@ def main():
     arg_parser.add_argument(
         "model",
         default="plus3",
-        choices=["48k", "128k", "plus3", "mld", "mld128", "esxdos", "zxv"],
-        help=_("Model of spectrum to target (mld/mld128 are EXPERIMENTAL; zxv is the ZX-V machine)"),
+        choices=["48k", "128k", "plus3", "mld", "mld128", "esxdos", "zxv", "web"],
+        help=_("Model of spectrum to target (mld/mld128 are EXPERIMENTAL; zxv is the ZX-V machine; web, a web page)"),
         type=str.lower,
     )
     arg_parser.add_argument(
@@ -667,9 +667,9 @@ def main():
         # arg attribute: (flag name for the message, allowed models)
         "disk_720": ("-720", ("plus3",)),
         "autoboot": ("-autoboot", ("esxdos",)),
-        "zxv_mode": ("--zxv-mode", ("zxv",)),
-        "samples_path": ("-smp", ("zxv",)),
-        "ayfx_bank": ("-afb", ("zxv",)),
+        "zxv_mode": ("--zxv-mode", ("zxv", "web")),
+        "samples_path": ("-smp", ("zxv", "web")),
+        "ayfx_bank": ("-afb", ("zxv", "web")),
     }
     for attr, (flag, allowed) in target_only_options.items():
         if getattr(args, attr) and model not in allowed:
@@ -851,11 +851,11 @@ def main():
 
     # The commands of the zxv target alone (ZX-V): an error on the others, here
     # already (and with --check), not when the bytecode is laid out.
-    if args.model != "zxv":
+    if args.model not in ("zxv", "web"):
         wrong = [t for t in code if isinstance(t, tuple) and t and t[0] in CydcCodegen.ZXV_OPCODES]
         for t in wrong:
             loc = getattr(t, "loc", None)
-            msg = _("{command} only exists on the zxv target (ZX-V).").format(
+            msg = _("{command} only exists on the zxv and web targets.").format(
                 command=CydcCodegen.ZXV_OPCODES[t[0]][1])
             emit_error("PARSER", f"{loc}: {msg}" if loc else msg)
         if wrong:
@@ -1071,7 +1071,7 @@ def main():
                 print(_("Reading PT3 files..."))
             for i in range(256):
                 fpath = find_file_any_case(args.tracks_path, f"{i:03d}.PT3")
-                if model == "zxv" and not os.path.isfile(fpath):
+                if model in ("zxv", "web") and not os.path.isfile(fpath):
                     # ZX-V also plays its own modules, with samples (.zxm).
                     fpath = find_file_any_case(args.tracks_path, f"{i:03d}.ZXM")
                 if os.path.isfile(fpath):
@@ -1115,7 +1115,7 @@ def main():
             instruments=wyz_instruments,
             verbose=(verbose >= 1),
             # zxv: the C player needs the addresses of its tables and variables
-            sym=os.path.join(args.output_path, "wyz.sym") if model == "zxv" else None,
+            sym=os.path.join(args.output_path, "wyz.sym") if model in ("zxv", "web") else None,
         )
         if not res:
             sys.exit(_("ERROR: Invalid WyzTracker code generation."))
@@ -1134,7 +1134,7 @@ def main():
     codegen.import_paths = [os.path.abspath(d) for d in args.import_path]
     codegen.eliminate_dead_code = args.dead_code_elimination
 
-    if model == "zxv":
+    if model in ("zxv", "web"):
         build_zxv_target(
             args=args,
             codegen=codegen,
@@ -2096,9 +2096,13 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
                      use_wyz_tracker, wyz_player_bin, wyz_tracks, force_slice_texts,
                      final_output, work_path, output_name, verbose, timer, tmp_timer):
     """The zxv target: the bytecode packed onto the prebuilt CYD runtime for
-    ZX-V (cydc_zxv.py). No assembler involved. Ends the program."""
+    ZX-V (cydc_zxv.py). No assembler involved. Ends the program. The web
+    target too: the same banks, in a web page with the JavaScript
+    interpreter (cydc_web.py)."""
     _ = gettext.gettext
     from cydc_zxv import build_zxv, ZxvError
+    from cydc_web import build_web
+    web = args.model == "web"
 
     mode = args.zxv_mode or 0
     from cydc_zxv import image_from_png
@@ -2163,11 +2167,11 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
             sys.exit(_("ERROR: {e}").format(e=e))
 
     if verbose > 0:
-        print(_("Packing the adventure for ZX-V..."))
+        print(_("Packing the adventure for the web...") if web else _("Packing the adventure for ZX-V..."))
     tmp_timer.reset()
-    output_file = os.path.join(final_output, output_name + ".zxv")
+    output_file = os.path.join(final_output, output_name + (".html" if web else ".zxv"))
     try:
-        info = build_zxv(
+        info = (build_web if web else build_zxv)(
             codegen=codegen,
             code=code,
             tokens=tokens,
@@ -2191,6 +2195,8 @@ def build_zxv_target(args, codegen, code, tokens, font, blocks, sfx, loading_scr
     except ZxvError as e:
         sys.exit(_("ERROR: {e}").format(e=e))
     except OSError as e:
+        if web:
+            sys.exit(_("ERROR: could not write the web page: {e}").format(e=e))
         sys.exit(_("ERROR: could not write the ZX-V program: {e}").format(e=e))
     emit_codegen_warnings(codegen, args)
     if args.debug_errors:

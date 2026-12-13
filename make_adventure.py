@@ -508,18 +508,18 @@ def main():
         "--zxv-mode",
         type=int,
         choices=[0, 1],
-        help=_("[zxv] screen mode: 0 = 256x192, 32x24 characters; 1 = 512x384, 64x48 characters"),
+        help=_("[zxv, web] screen mode: 0 = 256x192, 32x24 characters; 1 = 512x384, 64x48 characters"),
     )
     arg_parser.add_argument(
         "-smp",
         "--samples-path",
         type=dir_path,
-        help=_("[zxv] path to the directory with the samples (NNN.wav) for SAMPLE"),
+        help=_("[zxv, web] path to the directory with the samples (NNN.wav) for SAMPLE"),
     )
     arg_parser.add_argument(
         "-afb",
         "--ayfx-bank",
-        help=_("[zxv] path to the AYFX bank (.afb) for AYFX"),
+        help=_("[zxv, web] path to the AYFX bank (.afb) for AYFX"),
     )
     arg_parser.add_argument(
         "--compiler",

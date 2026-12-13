@@ -23,6 +23,7 @@ Además, también puede mostrar imágenes comprimidas y almacenadas en el mismo 
     - [`sprites.cyd` — sprites con máscara](#spritescyd--sprites-con-máscara)
     - [`sprites_px.cyd` — sprites con X al píxel](#sprites_pxcyd--sprites-con-x-al-píxel)
   - [Target ZX-V](#target-zx-v)
+  - [Target web](#target-web)
   - [Rutinas nativas (IMPORT / CALL)](#rutinas-nativas-import--call)
     - [Cómo escribir la rutina](#cómo-escribir-la-rutina)
     - [Ejemplo](#ejemplo)
@@ -294,7 +295,7 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
               [--token-format {auto,flat,nested}]
               [-pause PAUSE_AFTER_LOAD] [-wyz] [-il NUM_IMAGE_LINES] [-720] [-autoboot]
               [--zxv-mode {0,1}] [-smp SAMPLES_PATH] [-afb AFB_FILE]
-              {48k,128k,plus3,mld,mld128,esxdos,zxv} input.cyd [SJASMPLUS_PATH] [OUTPUT_PATH]
+              {48k,128k,plus3,mld,mld128,esxdos,zxv,web} input.cyd [SJASMPLUS_PATH] [OUTPUT_PATH]
 ```
 
 - **\-h**: Muestra la ayuda
@@ -334,12 +335,12 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
 - **\-wyz**: Usar música de tipo WyzTracker, en lugar de Vortex Tracker.
 - **\-il NUM_IMAGE_LINES**: Número de líneas que se emplearán en los ficheros de imagen (por defecto, 192).
 - **\-720**: En caso de usar el formato +3, se usará una imagen de disco de 720 KB en lugar del tamaño estándar de 180 KB.
-- **\-\-zxv-mode {0,1}**: [zxv] Modo de pantalla de ZX-V: 0, 256x192 con 32x24 caracteres (por defecto); 1, 512x384 con 64x48 caracteres (ver [Target ZX-V](#target-zx-v)).
-- **\-smp SAMPLES_PATH**: [zxv] Carpeta con las muestras de `SAMPLE`: ficheros `NNN.wav` (de `000.wav` a `255.wav`).
-- **\-afb AFB_FILE**: [zxv] Banco de efectos AYFX (`.afb`) de `AYFX`.
+- **\-\-zxv-mode {0,1}**: [zxv, web] Modo de pantalla de ZX-V: 0, 256x192 con 32x24 caracteres (por defecto); 1, 512x384 con 64x48 caracteres (ver [Target ZX-V](#target-zx-v)).
+- **\-smp SAMPLES_PATH**: [zxv, web] Carpeta con las muestras de `SAMPLE`: ficheros `NNN.wav` (de `000.wav` a `255.wav`).
+- **\-afb AFB_FILE**: [zxv, web] Banco de efectos AYFX (`.afb`) de `AYFX`.
 - **\-autoboot**, **\-\-autoboot**: [esxdos] Generar también `AUTOBOOT.BAS` + `ESXDOS.CFG` para que el juego arranque directamente desde la tarjeta SD (ver la nota sobre esxDOS más abajo).
 
--**{48k,128k,plus3,mld,mld128,esxdos,zxv}**: Modelo de Spectrum (o máquina) a emplear:
+-**{48k,128k,plus3,mld,mld128,esxdos,zxv,web}**: Modelo de Spectrum (o máquina) a emplear:
   -- **48k**: Versión para cinta en formato TAP, no incluye el reproductor de PT3 ni WyzTracker y se carga todo de una vez. Depende del tamaño de la memoria disponible.
   -- **128k**: Versión para cinta en formato TAP, se carga todo de una vez en los bancos de memoria y depende del tamaño de la memoria disponible.
   -- **plus3**: Esta versión generará un fichero DSK para ejecutarlo en Spectrum +3. Los recursos se cargan dinámicamente según se necesiten y depende del tamaño en disco.
@@ -347,6 +348,7 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
   -- **mld128** (EXPERIMENTAL): Genera un fichero `.MLD` para **Dandanator Mini** orientado a Spectrum 128K. Como el resto (texto/imágenes/bytecode) se lee desde los slots del cartucho, los bancos de RAM se reservan para lo que debe estar en RAM: la **música** (PT3/WyzTracker, que se reproduce desde RAM) y los **arrays `DIM`** (que deben ser escribibles; se reparten en bancos RAM dedicados que nunca colisionan con la música). Aprovecha muchos slots Dandanator (hasta ~480 KB de contenido). Limitación conocida: si la música, los arrays y el contenido fuerzan a usar todos los bancos de RAM, la compilación aborta con un error claro.
   -- **esxdos**: Versión para interfaces **divMMC/divIDE con tarjeta SD** (esxDOS), orientada a Spectrum 128K. Funciona como el `plus3` (recursos cargados dinámicamente por demanda desde ficheros), pero accediendo a la SD mediante la API de esxDOS (`RST $08`) en lugar del disco +3. A diferencia del resto de targets, **no produce un único fichero**, sino varios ficheros que hay que copiar a la SD (ver la nota más abajo). Incluye la opción `-autoboot`.
   -- **zxv**: Genera un fichero `.zxv` para **ZX-V**, una máquina RISC-V con un motor reescrito en C que ejecuta el mismo guion. Ver [Target ZX-V](#target-zx-v).
+  -- **web**: Genera una página web, un fichero `.html` con el motor reescrito en JavaScript: lo de ZX-V, en un navegador. Ver [Target web](#target-web).
 
 - **input.cyd**: Fichero de entrada con el guion de la aventura.
 - **SJASMPLUS_PATH**: Ruta al ejecutable de SjASMPlus.
@@ -833,6 +835,40 @@ la pantalla) y deja el resto como estaba.
 
 Usar `PALETTE`, `FADEIN`, `FADEOUT` con un solo valor, `SAMPLE` o `AYFX` en otro
 target es un error de compilación.
+
+## Target web
+
+El target `web` convierte la aventura en una página web: un único fichero
+`.html` con el intérprete de CYD escrito en JavaScript y la aventura dentro.
+
+```
+cydc web aventura.cyd SJASMPLUS_PATH OUTPUT_PATH
+```
+
+La página se abre con cualquier navegador actual, también desde el disco (con
+doble clic), y se publica tal cual: en cualquier servidor, o en itch.io dentro de
+un `.zip`. No carga nada de fuera.
+
+**Hace lo mismo que el target ZX-V:** su intérprete es el mismo motor de ZX-V
+reescrito en JavaScript, así que todo lo de la sección
+[Target ZX-V](#target-zx-v) vale aquí: lo que migra y lo que no (`IMPORT` y `ASM`
+dan error), el texto sin *color clash*, las imágenes PNG, el modo 1
+(`--zxv-mode 1`), los colores de 0 a 15, `PALETTE`, `FADEIN`, `FADEOUT` de un
+valor, `SAMPLE`, `AYFX`, TurboSound y `.zxm`. Las opciones `--zxv-mode`, `-smp`
+y `-afb` también valen para `web`.
+
+**Al abrirla**, la página muestra el título (y la pantalla de carga, si la hay) y
+espera una tecla o un clic: el navegador no deja sonar una página hasta entonces.
+
+**Teclado:** las letras, los números, Intro y el espacio son los del Spectrum;
+Mayúsculas es CAPS SHIFT y Control, SYMBOL SHIFT; los cursores y Retroceso
+funcionan como en el Spectrum, y Esc es BREAK. Los signos (`,`, `.`, `?`...) se
+escriben con su tecla del PC. Un mando (gamepad) funciona como un joystick
+Kempston.
+
+**Partidas guardadas:** `SAVE` y `LOAD` guardan en el propio navegador
+(`localStorage`), aparte para cada aventura (por su nombre, `-n`). Se conservan
+al cerrar la página, pero no pasan de un navegador o de un ordenador a otro.
 
 ## Rutinas nativas (IMPORT / CALL)
 
@@ -2410,7 +2446,7 @@ Toda su configuración es opcional: sin el fichero (o sin un ajuste), se usan lo
 name = mi_juego
 ; el guion principal; por defecto <name>.cyd, o el único .cyd que haya
 main = mi_juego.cyd
-; 48k, 128k, plus3, esxdos, mld, mld128 o zxv
+; 48k, 128k, plus3, esxdos, mld, mld128, zxv o web
 target = 128k
 
 [paths]
@@ -2427,7 +2463,7 @@ include_paths =
 lib_paths =
 ; más carpetas para IMPORT
 import_paths =
-; zxv: las muestras de SAMPLE (NNN.wav) y el banco de AYFX
+; zxv, web: las muestras de SAMPLE (NNN.wav) y el banco de AYFX
 samples = SAMPLES
 ayfx = AYFX.afb
 
@@ -2474,7 +2510,7 @@ debug_errors = no
 keep_temp = no
 ; copia el guion principal en BACKUP/ del proyecto tras cada compilación
 backup = no
-; zxv: modo de pantalla, 0 (256x192) o 1 (512x384) (--zxv-mode)
+; zxv, web: modo de pantalla, 0 (256x192) o 1 (512x384) (--zxv-mode)
 zxv_mode = 0
 ```
 
@@ -2489,11 +2525,11 @@ make_adventure.py [opciones] [TARGET] [PROYECTO]
 ```
 
 - `PROYECTO` es la carpeta del proyecto, o su guion principal (`.cyd`). El target y el proyecto se pueden dar en cualquier orden.
-- `TARGET` es uno de `48k`, `128k`, `plus3`, `esxdos`, `mld`, `mld128` (estos dos son EXPERIMENTALES) o `zxv` (ver [Target ZX-V](#target-zx-v)). Sin él, se usa el del proyecto.
+- `TARGET` es uno de `48k`, `128k`, `plus3`, `esxdos`, `mld`, `mld128` (estos dos son EXPERIMENTALES), `zxv` (ver [Target ZX-V](#target-zx-v)) o `web` (ver [Target web](#target-web)). Sin él, se usa el del proyecto.
 
 Opciones principales:
-- `--new CARPETA`: crea un proyecto nuevo en `CARPETA` (un juego corto, `IMAGES/`, `TRACKS/` y su `cyd_project.ini`; con el target `zxv`, también `SAMPLES/`) y termina. Con `-n NOMBRE`, su nombre; con un target, su target.
-- `-smp CARPETA`, `-afb FICHERO` y `--zxv-mode {0,1}`: las muestras, el banco de AYFX y el modo de pantalla del target `zxv`, en lugar de los del proyecto.
+- `--new CARPETA`: crea un proyecto nuevo en `CARPETA` (un juego corto, `IMAGES/`, `TRACKS/` y su `cyd_project.ini`; con los targets `zxv` y `web`, también `SAMPLES/`) y termina. Con `-n NOMBRE`, su nombre; con un target, su target.
+- `-smp CARPETA`, `-afb FICHERO` y `--zxv-mode {0,1}`: las muestras, el banco de AYFX y el modo de pantalla de los targets `zxv` y `web`, en lugar de los del proyecto.
 - `--describe`: muestra la carpeta del proyecto, el guion principal, el nombre, el target, la carpeta de salida y el ajuste de copia de seguridad como líneas `CLAVE=valor`, y termina (lo usan los scripts `make_adv`).
 - `--check`: solo comprueba si el guion tiene errores, sin compilarlo (no necesita SjASMPlus).
 - `--sjasmplus RUTA`: el SjASMPlus que se usa; por defecto, el que viene con CYD.
@@ -2568,7 +2604,7 @@ SET BACKUP_MAX_FILES=0
 - La variable `CYDC_EXTRA_PARAMS` sirve para añadir parámetros extra a [make_adventure.py](#make_adventurepy-helper-cli).
 - La variable `RUN_EMULATOR` indica si queremos que se ejecute el programa compilado bajo un emulador con los siguientes valores posibles:
   -- none: Si no queremos que haga esto.
-  -- internal: Ejecuta el fichero compilado bajo ZEsarUX (ver `ZESARUX_PATH`). El +3 arranca como un +3 con ROM 4.1, y esxdos como un 128K con divMMC y la carpeta de salida del proyecto como tarjeta SD. ZEsarUX no ejecuta los cartuchos MLD: el script lo avisa y no lanza nada. Con el target `zxv` se lanza el emulador de ZX-V (ver `ZXV_PATH`), con la carpeta de salida como tarjeta SD.
+  -- internal: Ejecuta el fichero compilado bajo ZEsarUX (ver `ZESARUX_PATH`). El +3 arranca como un +3 con ROM 4.1, y esxdos como un 128K con divMMC y la carpeta de salida del proyecto como tarjeta SD. ZEsarUX no ejecuta los cartuchos MLD: el script lo avisa y no lanza nada. Con el target `zxv` se lanza el emulador de ZX-V (ver `ZXV_PATH`), con la carpeta de salida como tarjeta SD, y con el target `web` se abre la página en el navegador predeterminado.
   -- default: Si la extensión del fichero está asociada bajo Windows con otro emulador, lo ejecutará con este.
 - La variable `ZESARUX_PATH` es la ruta de `zesarux.exe` para `internal`. Si se deja vacía, se busca en `.\tools\zesarux\`, después en la carpeta `.\tools\ZEsarUX*\` de versión más alta (por ejemplo `.\tools\ZEsarUX_windows-13.0\`) y por último en el `PATH`.
 - La variable `ZXV_PATH` es la ruta de `zxv.exe`, el emulador de ZX-V, para `internal` con el target `zxv`. Si se deja vacía, se busca en `.\tools\zxv\`, después en una carpeta `.\tools\ZX-V*\` o `.\tools\zxv*\` (el zip de su [versión publicada](https://github.com/cronomantic/ZX-V/releases) descomprimido ahí) y por último en el `PATH`.
@@ -2629,10 +2665,10 @@ export CYD_LANG=es
 
 | Categoría | Opciones |
 |-----------|----------|
-| **Proyecto** | Carpeta (Nuevo…, Abrir…, Recientes), Fichero principal, Nombre del juego, Objetivo (48k/128k/plus3/mld/mld128/esxdos/zxv) |
+| **Proyecto** | Carpeta (Nuevo…, Abrir…, Recientes), Fichero principal, Nombre del juego, Objetivo (48k/128k/plus3/mld/mld128/esxdos/zxv/web) |
 | **Rutas** | Las del proyecto (relativas a su carpeta): carpeta de salida, imágenes, pistas, archivo SFX, pantalla de carga, archivo de tokens, juego de caracteres, carpetas de INCLUDE / INCLUDE LIB / IMPORT, y las de ZX-V: carpeta de muestras y banco AYFX. Las de este ordenador: ejecutable de SjASMPlus y emulador de ZX-V (vacío: se busca en `tools/` y en el `PATH`) |
 | **Compilador** | Líneas de visualización de imagen, Límites de abreviaturas de texto, Límite de superconjunto, Modo detallado, Dividir textos entre bancos, Quitar el código del intérprete que no se usa, Mostrar bytecode, Conservar los ficheros intermedios, Permitir instrucciones sin dos puntos, Pausa tras carga, Soporte WyzTracker, Disco 720KB, Pantalla de 512x384 (ZX-V) |
-| **Post-Compilación** | Ejecutar emulador después de compilar (ZEsarUX, o el emulador de ZX-V con `zxv`), Copia de seguridad del guion principal |
+| **Post-Compilación** | Ejecutar emulador después de compilar (ZEsarUX, el emulador de ZX-V con `zxv`, el navegador con `web`), Copia de seguridad del guion principal |
 | **Apariencia** | Tamaño de fuente, Familia/tamaño/colores de fuente de registro |
 
 Todos los ficheros compilados se colocan en la carpeta de salida del proyecto, y la GUI mostrará mensajes de compilación detallados para depuración si es necesario.
@@ -2684,7 +2720,7 @@ BACKUP_MAX_FILES=0
 - `PROJECT`, `TARGET`, `GAME`, `CYDC_EXTRA_PARAMS`, `BACKUP_CYD` y `BACKUP_MAX_FILES` funcionan como en la [versión de Windows](#windows).
 - `RUN_EMULATOR` admite `none`, `internal` (ZEsarUX) o `custom`.
 - `CUSTOM_EMULATOR_CMD` se usa cuando `RUN_EMULATOR=custom`.
-- `ZESARUX_PATH` define la ruta del ejecutable para el modo `internal`. Si se deja vacía, se busca en `./tools/zesarux/`, después en la carpeta `./tools/ZEsarUX-<versión>/` más alta (donde lo deja `tools/build_emu_tools.sh`) y por último en el `PATH`. Como en Windows, el +3 arranca como un +3 con ROM 4.1, y esxdos como un 128K con divMMC y la carpeta de salida del proyecto como tarjeta SD. ZEsarUX no ejecuta los cartuchos MLD: el script lo avisa y no lanza nada. Con el target `zxv` se lanza el emulador de ZX-V (ver `ZXV_PATH`), con la carpeta de salida como tarjeta SD.
+- `ZESARUX_PATH` define la ruta del ejecutable para el modo `internal`. Si se deja vacía, se busca en `./tools/zesarux/`, después en la carpeta `./tools/ZEsarUX-<versión>/` más alta (donde lo deja `tools/build_emu_tools.sh`) y por último en el `PATH`. Como en Windows, el +3 arranca como un +3 con ROM 4.1, y esxdos como un 128K con divMMC y la carpeta de salida del proyecto como tarjeta SD. ZEsarUX no ejecuta los cartuchos MLD: el script lo avisa y no lanza nada. Con el target `zxv` se lanza el emulador de ZX-V (ver `ZXV_PATH`), con la carpeta de salida como tarjeta SD, y con el target `web` se abre la página en el navegador (`xdg-open` u `open`).
 - `ZXV_PATH` define la ruta del emulador de ZX-V para el modo `internal` con el target `zxv`. Si se deja vacía, se busca en `./tools/zxv/`, después en una carpeta `./tools/ZX-V*/` o `./tools/zxv*/` (el archivo de su versión publicada descomprimido ahí), después el `./tools/ZX-V-*.AppImage` más reciente y por último en el `PATH`.
 
 ### Migrar un juego de una versión anterior

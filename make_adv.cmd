@@ -26,7 +26,7 @@ SET PROJECT=
 
 REM Target platform, instead of the project's: 48k, 128k (for TAP), plus3 (for
 REM DSK), esxdos (TAP + DAT for the SD card), mld, or mld128 (for MLD), zxv (for
-REM ZX-V). Empty: the project's.
+REM ZX-V), web (a web page, .HTML). Empty: the project's.
 SET TARGET=
 
 REM Name of the game, instead of the project's (empty: the project's). The
@@ -40,7 +40,8 @@ SET CYDC_EXTRA_PARAMS=
 REM Run emulator after successful compilation
 REM Options:
 REM   none     - Do not run emulator
-REM   internal - Run with ZEsarUX (see ZESARUX_PATH below)
+REM   internal - Run with ZEsarUX (see ZESARUX_PATH below); zxv in the ZX-V
+REM              emulator, web in the default browser
 REM   default  - Run with Windows default program for .TAP/.DSK files
 SET RUN_EMULATOR=none
 
@@ -199,6 +200,7 @@ GOTO END
 :RUN_INTERNAL
 ECHO.
 IF "%TARGET%"=="zxv" GOTO RUN_ZXV
+IF "%TARGET%"=="web" GOTO RUN_DEFAULT
 ECHO Launching with ZEsarUX emulator...
 IF "%TARGET%"=="mld" GOTO NO_MLD
 IF "%TARGET%"=="mld128" GOTO NO_MLD
@@ -262,7 +264,7 @@ GOTO END
 REM %1: a target name goes to TARGET, anything else to ARG_PROJECT.
 :TAKE_ARG
 IF "%~1"=="" GOTO :EOF
-FOR %%T IN (48k 128k plus3 esxdos mld mld128 zxv) DO IF /I "%~1"=="%%T" (
+FOR %%T IN (48k 128k plus3 esxdos mld mld128 zxv web) DO IF /I "%~1"=="%%T" (
     SET "TARGET=%%T"
     GOTO :EOF
 )
@@ -277,6 +279,7 @@ IF "%TARGET%"=="plus3" SET OUTPUT_EXT=DSK
 IF "%TARGET%"=="mld" SET OUTPUT_EXT=MLD
 IF "%TARGET%"=="mld128" SET OUTPUT_EXT=MLD
 IF "%TARGET%"=="zxv" SET OUTPUT_EXT=ZXV
+IF "%TARGET%"=="web" SET OUTPUT_EXT=HTML
 SET "OUTPUT_FILE="
 SET "OUTPUT_NAME=%GAME%"
 IF EXIST "%CYD_OUTPUT%\%OUTPUT_NAME%.%OUTPUT_EXT%" SET "OUTPUT_FILE=%CYD_OUTPUT%\%OUTPUT_NAME%.%OUTPUT_EXT%"

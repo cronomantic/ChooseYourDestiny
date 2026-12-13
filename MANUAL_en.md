@@ -23,6 +23,7 @@ In addition, it can also display compressed images stored on the same disk, as w
     - [`sprites.cyd` — masked sprites](#spritescyd--masked-sprites)
     - [`sprites_px.cyd` — masked sprites with pixel X](#sprites_pxcyd--masked-sprites-with-pixel-x)
   - [ZX-V target](#zx-v-target)
+  - [Web target](#web-target)
   - [Native routines (IMPORT / CALL)](#native-routines-import--call)
     - [Writing the routine](#writing-the-routine)
     - [Example](#example)
@@ -294,7 +295,7 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
               [--token-format {auto,flat,nested}]
               [-pause PAUSE_AFTER_LOAD] [-wyz] [-il NUM_IMAGE_LINES] [-720] [-autoboot]
               [--zxv-mode {0,1}] [-smp SAMPLES_PATH] [-afb AFB_FILE]
-              {48k,128k,plus3,mld,mld128,esxdos,zxv} input.cyd [SJASMPLUS_PATH] [OUTPUT_PATH]
+              {48k,128k,plus3,mld,mld128,esxdos,zxv,web} input.cyd [SJASMPLUS_PATH] [OUTPUT_PATH]
 ```
 
 - **\-h**: Shows the help
@@ -334,12 +335,12 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
 - **\-wyz**: Use WyzTracker music type instead of Vortex Tracker.
 - **\-il NUM_IMAGE_LINES**: Number of lines to use in image files (default 192).
 - **\-720**: If using the +3 format, a 720 KB disk image will be used instead of the standard 180 KB size.
-- **\-\-zxv-mode {0,1}**: [zxv] ZX-V screen mode: 0, 256x192 with 32x24 characters (default); 1, 512x384 with 64x48 characters (see [ZX-V target](#zx-v-target)).
-- **\-smp SAMPLES_PATH**: [zxv] Folder with the samples for `SAMPLE`: `NNN.wav` files (`000.wav` to `255.wav`).
-- **\-afb AFB_FILE**: [zxv] AYFX effects bank (`.afb`) for `AYFX`.
+- **\-\-zxv-mode {0,1}**: [zxv, web] ZX-V screen mode: 0, 256x192 with 32x24 characters (default); 1, 512x384 with 64x48 characters (see [ZX-V target](#zx-v-target)).
+- **\-smp SAMPLES_PATH**: [zxv, web] Folder with the samples for `SAMPLE`: `NNN.wav` files (`000.wav` to `255.wav`).
+- **\-afb AFB_FILE**: [zxv, web] AYFX effects bank (`.afb`) for `AYFX`.
 - **\-autoboot**, **\-\-autoboot**: [esxdos] Also emit `AUTOBOOT.BAS` + `ESXDOS.CFG` so the game cold-boots from the SD card (see the esxDOS note below).
 
--**{48k,128k,plus3,mld,mld128,esxdos,zxv}**: Spectrum model (or machine) to be used:
+-**{48k,128k,plus3,mld,mld128,esxdos,zxv,web}**: Spectrum model (or machine) to be used:
   -- **48k**: Version for tape in TAP format, does not include the PT3 or WyzTracker player and everything is loaded at once. It depends on the size of the available memory.
   -- **128k**: Version for tape in TAP format, everything is loaded at once in the memory banks and depends on the size of the available memory.
   -- **plus3**: This version will generate a DSK file to run on Spectrum +3. Resources are loaded dynamically as needed and capacity depends on the disk size.
@@ -347,6 +348,7 @@ cydc_cli.py [-h] [-l MIN_LENGTH] [-L MAX_LENGTH] [-s SUPERSET_LIMIT]
   -- **mld128** (EXPERIMENTAL): Generates an `.MLD` file for **Dandanator Mini** targeting Spectrum 128K. Because everything else (text/images/bytecode) is read from the cartridge slots, the RAM banks are reserved for what must live in RAM: **music** (PT3/WyzTracker, which plays from RAM) and the **`DIM` arrays** (which must be writable; they are placed in dedicated RAM banks that never collide with the music). Spans many Dandanator slots (up to ~480 KB of content). Known limitation: if music, arrays and content together force all RAM banks to be used, compilation aborts with a clear error.
   -- **esxdos**: Version for **divMMC/divIDE interfaces with an SD card** (esxDOS), targeting Spectrum 128K. It works like `plus3` (resources loaded dynamically on demand from files), but accessing the SD through the esxDOS API (`RST $08`) instead of the +3 disk. Unlike the other targets it **does not produce a single file**, but a set of files to copy onto the SD (see the note below). It includes the `-autoboot` option.
   -- **zxv**: Generates a `.zxv` file for **ZX-V**, a RISC-V machine with an engine rewritten in C that runs the same script. See [ZX-V target](#zx-v-target).
+  -- **web**: Generates a web page, a `.html` file with the engine rewritten in JavaScript: what ZX-V does, in a browser. See [Web target](#web-target).
 
 - **input.cyd**: Input file with the adventure script.
 - **SJASMPLUS_PATH**: Path to the SjASMPlus executable.
@@ -832,6 +834,39 @@ rest as it was.
 
 Using `PALETTE`, `FADEIN`, single-value `FADEOUT`, `SAMPLE` or `AYFX` on another
 target is a compilation error.
+
+## Web target
+
+The `web` target makes the adventure a web page: a single `.html` file with the
+CYD interpreter written in JavaScript and the adventure inside.
+
+```
+cydc web adventure.cyd SJASMPLUS_PATH OUTPUT_PATH
+```
+
+The page opens in any current browser, also from the disk (with a double
+click), and is published as it is: on any server, or on itch.io inside a `.zip`.
+It loads nothing from elsewhere.
+
+**It does what the ZX-V target does:** its interpreter is the ZX-V engine
+rewritten in JavaScript, so all of the [ZX-V target](#zx-v-target) section
+applies here: what migrates and what doesn't (`IMPORT` and `ASM` give an
+error), text without color clash, PNG pictures, mode 1 (`--zxv-mode 1`), colors
+0 to 15, `PALETTE`, `FADEIN`, one-value `FADEOUT`, `SAMPLE`, `AYFX`, TurboSound
+and `.zxm`. The `--zxv-mode`, `-smp` and `-afb` options are also for `web`.
+
+**When it opens**, the page shows the title (and the loading screen, if there
+is one) and waits for a key or a click: the browser doesn't let a page make
+sound before that.
+
+**Keyboard:** letters, digits, Enter and space are the Spectrum's; Shift is CAPS
+SHIFT and Control is SYMBOL SHIFT; the cursor keys and Backspace work as on the
+Spectrum, and Esc is BREAK. Signs (`,`, `.`, `?`...) are typed with their PC
+key. A gamepad works as a Kempston joystick.
+
+**Saved games:** `SAVE` and `LOAD` save in the browser itself
+(`localStorage`), apart for each adventure (by its name, `-n`). They stay when
+the page is closed, but don't go from one browser or computer to another.
 
 ## Native routines (IMPORT / CALL)
 
@@ -2409,7 +2444,7 @@ All its settings are optional: without the file (or without a setting), the defa
 name = my_game
 ; the main script; by default <name>.cyd, or the only .cyd there is
 main = my_game.cyd
-; 48k, 128k, plus3, esxdos, mld, mld128 or zxv
+; 48k, 128k, plus3, esxdos, mld, mld128, zxv or web
 target = 128k
 
 [paths]
@@ -2426,7 +2461,7 @@ include_paths =
 lib_paths =
 ; more folders for IMPORT
 import_paths =
-; zxv: the samples for SAMPLE (NNN.wav) and the AYFX bank
+; zxv, web: the samples for SAMPLE (NNN.wav) and the AYFX bank
 samples = SAMPLES
 ayfx = AYFX.afb
 
@@ -2473,7 +2508,7 @@ debug_errors = no
 keep_temp = no
 ; copy the main script to the project's BACKUP/ after each build
 backup = no
-; zxv: screen mode, 0 (256x192) or 1 (512x384) (--zxv-mode)
+; zxv, web: screen mode, 0 (256x192) or 1 (512x384) (--zxv-mode)
 zxv_mode = 0
 ```
 
@@ -2488,11 +2523,11 @@ make_adventure.py [options] [TARGET] [PROJECT]
 ```
 
 - `PROJECT` is the project's folder, or its main script (`.cyd`). The target and the project can be given in any order.
-- `TARGET` is one of `48k`, `128k`, `plus3`, `esxdos`, `mld`, `mld128` (these two are EXPERIMENTAL) or `zxv` (see [ZX-V target](#zx-v-target)). Without it, the project's is used.
+- `TARGET` is one of `48k`, `128k`, `plus3`, `esxdos`, `mld`, `mld128` (these two are EXPERIMENTAL), `zxv` (see [ZX-V target](#zx-v-target)) or `web` (see [Web target](#web-target)). Without it, the project's is used.
 
 Main options:
-- `--new FOLDER`: makes a new project in `FOLDER` (a short game, `IMAGES/`, `TRACKS/` and its `cyd_project.ini`; with the `zxv` target, also `SAMPLES/`) and exits. With `-n NAME`, its name; with a target, its target.
-- `-smp FOLDER`, `-afb FILE` and `--zxv-mode {0,1}`: the samples, the AYFX bank and the screen mode of the `zxv` target, instead of the project's.
+- `--new FOLDER`: makes a new project in `FOLDER` (a short game, `IMAGES/`, `TRACKS/` and its `cyd_project.ini`; with the `zxv` and `web` targets, also `SAMPLES/`) and exits. With `-n NAME`, its name; with a target, its target.
+- `-smp FOLDER`, `-afb FILE` and `--zxv-mode {0,1}`: the samples, the AYFX bank and the screen mode of the `zxv` and `web` targets, instead of the project's.
 - `--describe`: prints the project's folder, main script, name, target, output folder and backup setting as `KEY=value` lines, and exits (the `make_adv` scripts use it).
 - `--check`: only checks the script for errors, without building it (SjASMPlus is not needed).
 - `--sjasmplus PATH`: the SjASMPlus to use; by default, the one that comes with CYD.
@@ -2567,7 +2602,7 @@ SET BACKUP_MAX_FILES=0
 - The variable `CYDC_EXTRA_PARAMS` is used to add extra parameters to [make_adventure.py](#make_adventurepy-cli-helper).
 - The variable `RUN_EMULATOR` indicates if we want the compiled program to be executed under an emulator with the following possible values:
 -- none: If we do not want it to do this.
--- internal: Executes the compiled file under ZEsarUX (see `ZESARUX_PATH`). The +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges: the script says so and launches nothing. With the `zxv` target it launches the ZX-V emulator (see `ZXV_PATH`), with the output folder as its SD card.
+-- internal: Executes the compiled file under ZEsarUX (see `ZESARUX_PATH`). The +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges: the script says so and launches nothing. With the `zxv` target it launches the ZX-V emulator (see `ZXV_PATH`), with the output folder as its SD card, and with the `web` target it opens the page in the default browser.
 -- default: If the file extension is associated under Windows with another emulator, it will be executed with this one.
 - The variable `ZESARUX_PATH` is the path to `zesarux.exe` for `internal`. If left empty, it is looked for in `.\tools\zesarux\`, then in the `.\tools\ZEsarUX*\` folder with the highest version (for example `.\tools\ZEsarUX_windows-13.0\`) and last on the `PATH`.
 - The variable `ZXV_PATH` is the path to `zxv.exe`, the ZX-V emulator, for `internal` with the `zxv` target. If left empty, it is looked for in `.\tools\zxv\`, then in a `.\tools\ZX-V*\` or `.\tools\zxv*\` folder (the zip of its [published version](https://github.com/cronomantic/ZX-V/releases) unpacked there) and last on the `PATH`.
@@ -2628,10 +2663,10 @@ export CYD_LANG=es
 
 | Category | Options |
 |----------|---------|
-| **Project** | Folder (New…, Open…, Recent), Main file, Game name, Target (48k/128k/plus3/mld/mld128/esxdos/zxv) |
+| **Project** | Folder (New…, Open…, Recent), Main file, Game name, Target (48k/128k/plus3/mld/mld128/esxdos/zxv/web) |
 | **Paths** | The project's (relative to its folder): output folder, images, tracks, SFX file, loading screen, tokens file, character set, INCLUDE / INCLUDE LIB / IMPORT folders, and ZX-V's: samples folder and AYFX bank. This computer's: SjASMPlus executable and ZX-V emulator (empty: looked for in `tools/` and on the `PATH`) |
 | **Compiler** | Image display lines, Text abbreviation limits, Superset limit, Verbose mode, Slice texts between banks, Trim interpreter code, Show bytecode, Keep the intermediate files, Strict colon compatibility, Pause-after-load, WyzTracker support, 720 KB disk, 512x384 screen (ZX-V) |
-| **Post-Build** | Run emulator after compilation (ZEsarUX, or the ZX-V emulator for `zxv`), Backup the main script |
+| **Post-Build** | Run emulator after compilation (ZEsarUX, the ZX-V emulator for `zxv`, the browser for `web`), Backup the main script |
 | **Appearance** | Font size, Log font family/size, Log text/background colors |
 
 All compiled output files are placed in the project's output folder, and the GUI will display detailed compilation messages for debugging if needed.
@@ -2683,7 +2718,7 @@ BACKUP_MAX_FILES=0
 - `PROJECT`, `TARGET`, `GAME`, `CYDC_EXTRA_PARAMS`, `BACKUP_CYD` and `BACKUP_MAX_FILES` work as in the [Windows version](#windows-version).
 - `RUN_EMULATOR` supports `none`, `internal` (ZEsarUX), or `custom`.
 - `CUSTOM_EMULATOR_CMD` is used when `RUN_EMULATOR=custom`.
-- `ZESARUX_PATH` defines the emulator executable path for `internal` mode. If left empty, it is looked for in `./tools/zesarux/`, then in the highest `./tools/ZEsarUX-<version>/` folder (where `tools/build_emu_tools.sh` leaves it) and last on the `PATH`. As on Windows, the +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges: the script says so and launches nothing. With the `zxv` target it launches the ZX-V emulator (see `ZXV_PATH`), with the output folder as its SD card.
+- `ZESARUX_PATH` defines the emulator executable path for `internal` mode. If left empty, it is looked for in `./tools/zesarux/`, then in the highest `./tools/ZEsarUX-<version>/` folder (where `tools/build_emu_tools.sh` leaves it) and last on the `PATH`. As on Windows, the +3 boots as a +3 with ROM 4.1, and esxdos as a 128K with divMMC and the project's output folder as its SD card. ZEsarUX doesn't run MLD cartridges: the script says so and launches nothing. With the `zxv` target it launches the ZX-V emulator (see `ZXV_PATH`), with the output folder as its SD card, and with the `web` target it opens the page in the browser (`xdg-open` or `open`).
 - `ZXV_PATH` defines the ZX-V emulator's path for `internal` with the `zxv` target. If left empty, it is looked for in `./tools/zxv/`, then in a `./tools/ZX-V*/` or `./tools/zxv*/` folder (its release's archive unpacked there), then for the newest `./tools/ZX-V-*.AppImage` and last on the `PATH`.
 
 ### Migrating a game from an older version

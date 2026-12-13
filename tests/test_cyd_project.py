@@ -129,6 +129,10 @@ class TestCompilerArgs(TempDir):
         project.values["zxv_mode"] = "2"
         with self.assertRaises(cyd_project.ProjectError):
             cyd_project.compiler_args(project, "zxv")
+        project.values["zxv_mode"] = "1"                    # and for web too
+        args = cyd_project.compiler_args(project, "web")
+        self.assertEqual(args[args.index("-smp") + 1], str(self.dir / "SAMPLES"))
+        self.assertEqual(args[args.index("--zxv-mode") + 1], "1")
 
 
 class TestMakeAdventure(TempDir):
@@ -161,6 +165,13 @@ class TestMakeAdventure(TempDir):
         self.assertTrue((self.dir / "zx" / "SAMPLES").is_dir())
         code, out = self.run_it("--describe", str(self.dir / "zx"))
         self.assertIn("TARGET=zxv", out)
+
+    def test_new_web_project(self):
+        code, out = self.run_it("--new", str(self.dir / "pagina"), "web")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.dir / "pagina" / "SAMPLES").is_dir())
+        code, out = self.run_it("--describe", str(self.dir / "pagina"))
+        self.assertIn("TARGET=web", out)
 
     def test_new_project_compiles(self):
         sjasmplus = REPO / "tools" / ("sjasmplus.exe" if os.name == "nt" else "sjasmplus")

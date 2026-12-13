@@ -5,11 +5,17 @@ which also covers its ZX0 decompressor (the engine's .csc pictures).
 The end-to-end tests compile a script for zxv and run it with the host build
 of the runtime (src/zxv/build/cyd_host.exe, `make host` in src/zxv); they are
 skipped if it has not been built. The ZX-V emulator itself is not used here.
+
+test_web.py runs the same end-to-end tests for the web target (its
+JavaScript interpreter is a port of this runtime): it loads this file again
+with TARGET = "web", and then they compile for web and run the page with
+tests/web_host.js in Node.
 """
 
 import math
 import os
 import random
+import shutil
 import struct
 import subprocess
 import sys
@@ -24,6 +30,26 @@ CYDC = SRC / "cydc.py"
 HOST = REPO / "src" / "zxv" / "build" / ("cyd_host.exe" if os.name == "nt" else "cyd_host")
 RUNTIME = SRC / "zxv" / "cyd_zxv.zxv"
 sys.path.insert(0, str(SRC))
+
+# The target the end-to-end tests compile for, and what runs it (see above).
+TARGET = globals().get("TARGET", "zxv")
+EXT = ".html" if TARGET == "web" else ".zxv"
+if TARGET == "web":
+    RUNNER = ["node", str(REPO / "tests" / "web_host.js")]
+    RUNNER_READY = shutil.which("node") is not None
+    RUNNER_MISSING = "Node.js not available"
+else:
+    RUNNER = [str(HOST)]
+    RUNNER_READY = HOST.is_file() and RUNTIME.is_file()
+    RUNNER_MISSING = "host runtime not built (make host in src/zxv)"
+
+
+def run_prog(prog, out, keys=None, **kw):
+    """Run a compiled program on the PC; it writes the screen to `out` (and
+    OUT.flags, OUT.border, the sound logs) as src/zxv/host/host.c says."""
+    kw.setdefault("capture_output", True)
+    kw.setdefault("timeout", 120)
+    return subprocess.run(RUNNER + [str(prog), str(out)] + ([keys] if keys else []), **kw)
 
 import cydc_zxv  # noqa: E402
 from cydc_png import read_png  # noqa: E402
@@ -111,8 +137,13 @@ class TestPacking(unittest.TestCase):
 
 
 def _banks(path):
-    """{name: data} of the banks at the end of a .zxv."""
+    """{name: data} of the banks at the end of a .zxv (or in a web page)."""
     raw = Path(path).read_bytes()
+    if str(path).endswith(".html"):
+        import base64
+        import re
+        m = re.search(rb'<script id="cyd-game"[^>]*>(.*?)</script>', raw, re.S)
+        raw = base64.b64decode(b"".join(m.group(1).split()))
     index_at, index_len = struct.unpack("<II", raw[-8:])
     index = raw[index_at:index_at + index_len]
     out = {}
@@ -129,11 +160,11 @@ def _banks(path):
 def _build(source, wd, *extra):
     src = Path(wd) / "t.cyd"
     src.write_text(source, encoding="utf-8")
-    r = subprocess.run([sys.executable, str(CYDC), "zxv", str(src), str(src), wd, "-n", "t", *extra],
+    r = subprocess.run([sys.executable, str(CYDC), TARGET, str(src), str(src), wd, "-n", "t", *extra],
                        capture_output=True, text=True, timeout=300)
     if r.returncode:
         raise AssertionError(r.stdout[-2000:] + r.stderr[-2000:])
-    return os.path.join(wd, "t.zxv")
+    return os.path.join(wd, "t" + EXT)
 
 
 def _screen(path):
@@ -146,14 +177,13 @@ def _screen(path):
     return [[tuple(px[(y * w + x) * 3 : (y * w + x) * 3 + 3]) for x in range(w)] for y in range(h)]
 
 
-@unittest.skipUnless(HOST.is_file() and RUNTIME.is_file(), "host runtime not built (make host in src/zxv)")
+@unittest.skipUnless(RUNNER_READY, RUNNER_MISSING)
 class TestHostRuntime(unittest.TestCase):
     def run_host(self, source, keys=None, *extra):
         with tempfile.TemporaryDirectory() as wd:
             zxv = _build(source, wd, *extra)
             out = os.path.join(wd, "s.ppm")
-            args = [str(HOST), zxv, out] + ([keys] if keys else [])
-            subprocess.run(args, capture_output=True, timeout=120)
+            run_prog(zxv, out, keys)
             return _screen(out)
 
     def test_variables_arrays_and_chunks(self):
@@ -171,13 +201,10 @@ class TestHostRuntime(unittest.TestCase):
             tok = Path(wd) / "notok.json"
             tok.write_text("[]")
             zxv = _build("".join(parts), wd, "-t", str(tok))
-            raw = Path(zxv).read_bytes()
-            index_at = struct.unpack("<I", raw[-8:-4])[0]
-            names = [raw[index_at + 16 + 48 * k : index_at + 32 + 48 * k].rstrip(bytes(1))
-                     for k in range(struct.unpack_from("<I", raw, index_at)[0])]
-            self.assertGreater(sum(1 for nm in names if nm.startswith(b"c")), 8)
+            names = _banks(zxv)
+            self.assertGreater(sum(1 for nm in names if nm.startswith("c")), 8)
             out = os.path.join(wd, "s.ppm")
-            subprocess.run([str(HOST), zxv, out, "w60000"], capture_output=True, timeout=120)
+            run_prog(zxv, out, "w60000")
             flags = Path(out + ".flags").read_bytes()
         self.assertEqual(flags[10], 130)    # every visit counted
         self.assertEqual(flags[11], 77)     # the array kept its write
@@ -197,9 +224,9 @@ class TestHostRuntime(unittest.TestCase):
             if json:
                 (img / "images.json").write_text(json)
             zxv = _build(cyd, wd, "-img", str(img))
-            self.assertIn(b"s0" + bytes(1), Path(zxv).read_bytes())   # the .csc as it is
+            self.assertIn("s0", _banks(zxv))                    # the .csc as it is
             out = os.path.join(wd, "s.ppm")
-            subprocess.run([str(HOST), zxv, out], capture_output=True, timeout=120)
+            run_prog(zxv, out)
             return _screen(out)
 
     @staticmethod
@@ -244,7 +271,7 @@ class TestHostRuntime(unittest.TestCase):
         with tempfile.TemporaryDirectory() as wd:
             zxv = _build(src, wd)
             out = os.path.join(wd, "s.ppm")
-            subprocess.run([str(HOST), zxv, out], capture_output=True, timeout=120, cwd=wd)
+            run_prog(zxv, out, cwd=wd)
             flags = Path(out + ".flags").read_bytes()
             sav = (Path(wd) / "003.SAV").read_bytes()
         self.assertEqual((flags[5], flags[6], flags[7], flags[8], flags[20]), (42, 0, 0, 1, 99))
@@ -265,11 +292,11 @@ class TestHostRuntime(unittest.TestCase):
             (Path(wd) / "fx.asm").write_text(player + data, encoding="latin1")
             src = Path(wd) / "t.cyd"
             src.write_text("[[ SFX 0 : WAITKEY ]]")
-            r = subprocess.run([sys.executable, str(CYDC), "zxv", str(src), str(sjasm), wd, "-n", "t",
+            r = subprocess.run([sys.executable, str(CYDC), TARGET, str(src), str(sjasm), wd, "-n", "t",
                                 "-sfx", str(Path(wd) / "fx.asm")], capture_output=True, text=True, timeout=300)
             self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
             out = os.path.join(wd, "s.ppm")
-            subprocess.run([str(HOST), os.path.join(wd, "t.zxv"), out], capture_output=True, timeout=120)
+            run_prog(os.path.join(wd, "t" + EXT), out)
             events = [tuple(map(int, line.split())) for line in Path(out + ".beeper").read_text().split("\n") if line]
         span = events[-1][0] - events[0][0]
         expected = 100 * (36 + 100 * 88 + 138) / 3.5
@@ -322,12 +349,11 @@ class TestHostRuntime(unittest.TestCase):
 
             src = Path(wd) / "t.cyd"
             src.write_text("[[ TRACK 0 : PLAY 1 : WAITKEY ]]")
-            r = subprocess.run([sys.executable, str(CYDC), "zxv", str(src), str(sjasm), wd, "-n", "t",
+            r = subprocess.run([sys.executable, str(CYDC), TARGET, str(src), str(sjasm), wd, "-n", "t",
                                 "-trk", str(fixtures), "-wyz"], capture_output=True, text=True, timeout=300)
             self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
             out = os.path.join(wd, "s.ppm")
-            subprocess.run([str(HOST), os.path.join(wd, "t.zxv"), out, f"w{(nsteps + 60) * 20}"],
-                           capture_output=True, timeout=300)
+            run_prog(os.path.join(wd, "t" + EXT), out, f"w{(nsteps + 60) * 20}", timeout=300)
             steps = {}
             for line in Path(out + ".ay").read_text().split("\n"):
                 if line:
@@ -379,7 +405,7 @@ class TestHostRuntime(unittest.TestCase):
             zxv = _build("[[ PICTURE 0 : DISPLAY 1 : FILLATTR 0, 0, 32, 1, 0 : AT 0, 5 : WAITKEY ]]",
                          wd, "-img", str(img))
             out = os.path.join(wd, "s.ppm")
-            subprocess.run([str(HOST), zxv, out], capture_output=True, timeout=120)
+            run_prog(zxv, out)
             scr = _screen(out)
         # Each pixel its colour, and FILLATTR leaves the native cells alone.
         for x in range(32):
@@ -390,7 +416,7 @@ class TestHostRuntime(unittest.TestCase):
     def run_flags(self, source, wd, *extra):
         zxv = _build(source, wd, *extra)
         out = os.path.join(wd, "s.ppm")
-        subprocess.run([str(HOST), zxv, out, "w300"], capture_output=True, timeout=120)
+        run_prog(zxv, out, "w300")
         return Path(out + ".flags").read_bytes(), _screen(out)
 
     def test_math16_32(self):
@@ -485,7 +511,7 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
             zxv = _build("\n".join(src) + " ]]", wd, "-img", str(img), *extra)
             for k in range(len(scenarios) + 1):
                 ppm = os.path.join(wd, f"s{k}.ppm")
-                subprocess.run([str(HOST), zxv, ppm, f"{k} w300"], capture_output=True, timeout=120)
+                run_prog(zxv, ppm, f"{k} w300")
                 out.append((Path(ppm + ".flags").read_bytes(), _screen(ppm)))
         return out
 
@@ -665,6 +691,8 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
     def test_zxv_examples_run(self):
         """The .zxv every zxv example ships (tools/build_example_taps.py)
         starts and draws its first screen."""
+        if TARGET != "zxv":
+            self.skipTest("the examples ship their .zxv")
         sys.path.insert(0, str(REPO / "tools"))
         import build_example_taps as bet
         examples = [e for e in bet.examples() if bet.model(e) == "zxv"]
@@ -672,8 +700,7 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
         for example in examples:
             with self.subTest(example.name), tempfile.TemporaryDirectory() as wd:
                 out = os.path.join(wd, "s.ppm")
-                r = subprocess.run([str(HOST), str(bet.tape(example)), out, "w1500"],
-                                   capture_output=True, text=True, timeout=120)
+                r = run_prog(bet.tape(example), out, "w1500", text=True)
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertEqual(r.stderr, "")
                 scr = _screen(out)
@@ -681,7 +708,9 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
 
     def test_zxv_commands_elsewhere(self):
         """PALETTE, FADEIN, FADEOUT of one value, SAMPLE and AYFX are of the
-        zxv target."""
+        zxv and web targets."""
+        if TARGET != "zxv":
+            self.skipTest("the same check for both")
         for cmd, name in (("PALETTE 1, 2, 3, 4", "PALETTE"), ("FADEIN 3", "FADEIN"),
                           ("FADEOUT 3", "FADEOUT n"), ("SAMPLE 1", "SAMPLE"),
                           ("SAMPLE 1, 2, 3", "SAMPLE"), ("AYFX 0", "AYFX")):
@@ -691,7 +720,7 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
                 r = subprocess.run([sys.executable, str(CYDC), "48k", str(src), str(src), wd, "-n", "t"],
                                    capture_output=True, text=True, timeout=300)
             self.assertNotEqual(r.returncode, 0)
-            self.assertIn(f"{name} only exists on the zxv target", r.stdout + r.stderr)
+            self.assertIn(f"{name} only exists on the zxv and web targets", r.stdout + r.stderr)
 
 
     # -- samples and AYFX (phase 6) ------------------------------------------
@@ -715,7 +744,7 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
             zxv = _build("[[ SAMPLE 0 : SAMPLE 2, 32, 200 : SAMPLE 1 : AYFX 3 : WAITKEY ]]", wd,
                          "-smp", str(smp), "-afb", str(afb))
             out = os.path.join(wd, "s.ppm")
-            subprocess.run([str(HOST), zxv, out, "w300"], capture_output=True, timeout=120)
+            run_prog(zxv, out, "w300")
             log = Path(out + ".snd").read_text().splitlines()
         self.assertIn("upload 0 4000 ", " ".join(log[:1]) + " ")   # 3000 + 1000 bytes of PCM8
         self.assertIn("define 0 0 0 3000", log)

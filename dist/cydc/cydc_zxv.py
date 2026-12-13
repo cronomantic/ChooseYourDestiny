@@ -422,7 +422,7 @@ def resolve_natives(codegen, chunks):
         if lib is None:
             raise ZxvError(
                 f"CALL {callable_name}: the native routine (block {block}) is Z80 code; "
-                "on ZX-V only the routines of the libraries in lib/ exist"
+                "on ZX-V and on the web only the routines of the libraries in lib/ exist"
             )
         if callable_name not in NATIVES.get(lib, []):
             raise ZxvError(f"CALL {callable_name}: the runtime has no {lib}:{callable_name}")
@@ -580,17 +580,20 @@ def sample_banks(samples):
     return banks
 
 
-def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_start,
-              show_bytecode=False, mode=0, runtime=None, images=(), csc_images=(),
+def zxv_items(codegen, code, tokens, font, name, slice_text, pause_start,
+              show_bytecode=False, mode=0, images=(), csc_images=(),
               load_scr=None, tracks=(), sfx=None, wyz=None, wyz_tracks=(), samples=(), afb=None):
     """csc_images: (number, .csc bytes) of each Spectrum picture; images:
     (number, header, data) of each native one (image_from_png); load_scr: the
     .scr of the loading screen, or None; tracks: (number, PT3 bytes); sfx:
     the "sfx" bank (assemble_sfx), or None; wyz: the "wyz" bank (wyz_bank)
     and wyz_tracks the numbers of its songs, or None; samples: the banks of
-    sample_banks; afb: the AYFX bank (.afb as it is), or None."""
-    """Generate the bytecode for ZX-V and write the .zxv. Returns a summary
-    dict (chunks, sizes) for the messages."""
+    sample_banks; afb: the AYFX bank (.afb as it is), or None.
+
+    Generates the bytecode and returns (banks, summary): the banks as
+    (name, bytes), and a dict (chunks, bytecode) for the messages. The zxv
+    target puts them after the runtime (build_zxv), the web one in a page
+    (cydc_web.build_web)."""
     # Chunks addressed from 0, as on MLD: a label is [chunk, address] and the
     # runtime loads a chunk wherever its cache has room.
     codegen.set_bank_offset_list([0, 0])
@@ -652,13 +655,21 @@ def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_
         items.append((f"i{n}", head))
         items.append((f"d{n}", body))
 
+    return items, {"chunks": len(chunks), "bytecode": sum(len(c) for c in chunks)}
+
+
+def build_zxv(codegen, code, tokens, font, output_file, name, slice_text, pause_start,
+              show_bytecode=False, mode=0, runtime=None, load_scr=None, **resources):
+    """Generate the bytecode for ZX-V and write the .zxv (the runtime and the
+    banks of zxv_items, which takes the resources). Returns a summary dict
+    (chunks, sizes) for the messages."""
+    items, info = zxv_items(codegen, code, tokens, font, name, slice_text, pause_start,
+                            show_bytecode=show_bytecode, mode=mode, load_scr=load_scr,
+                            **resources)
     screen = loading_screen(load_scr) if load_scr is not None else None
     prog, prog_crc, image_size = read_runtime(runtime or runtime_path(), screen=screen, mode=mode)
     out = prog + pack_banks(items, len(prog), prog_crc, image_size)
     with open(output_file, "wb") as f:
         f.write(out)
-    return {
-        "chunks": len(chunks),
-        "bytecode": sum(len(c) for c in chunks),
-        "size": len(out),
-    }
+    info["size"] = len(out)
+    return info

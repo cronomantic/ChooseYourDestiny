@@ -52,8 +52,8 @@ El **bytecode no se guarda en disco como artefacto suelto**: se incrusta como
 
 Orquestador: [cydc.py](../../src/cydc/cydc/cydc.py), función `main()` ([cydc.py:99](../../src/cydc/cydc/cydc.py#L99)).
 Argumentos en [cydc.py:118-313](../../src/cydc/cydc/cydc.py#L118-L313); el posicional
-**`model`** ∈ `{48k,128k,plus3,mld,mld128,esxdos,zxv}` ([cydc.py:280-286](../../src/cydc/cydc/cydc.py#L280)).
-`zxv` (ZX-V) no pasa por el ensamblador: ver §12.
+**`model`** ∈ `{48k,128k,plus3,mld,mld128,esxdos,zxv,web}` ([cydc.py:280-286](../../src/cydc/cydc/cydc.py#L280)).
+`zxv` (ZX-V) y `web` no pasan por el ensamblador: ver §12 y §13.
 
 Etapas (en orden):
 
@@ -194,7 +194,7 @@ así que es el primero que **obliga a dar a parser+codegen conciencia de target*
 
 **Ya no es del todo cierto desde ZX-V (§12):** `zxv` tiene opcodes propios en los
 bytes impares (`CydcCodegen.ZXV_OPCODES`: `PALETTE`, `FADEIN`, `FADEOUT n`,
-`SAMPLE`, `AYFX`), que el codegen solo emite con `codegen.target == "zxv"`, y
+`SAMPLE`, `AYFX`), que el codegen solo emite para `zxv` y `web`, y
 `cydc.py` los rechaza en los demás targets justo tras el análisis. El resto del
 bytecode sigue siendo el mismo para todos.
 
@@ -421,3 +421,24 @@ esencial para la herramienta:
   hace también.
 - **Proyecto**: `cyd_project` admite `target = zxv` y las claves `samples`, `ayfx` y
   `zxv_mode`; la GUI y `make_adv` lanzan el `.zxv` en el emulador de ZX-V.
+
+## 13. El target web (`web`)
+
+Una aventura como página web: un único `.html` con el intérprete de CYD en
+JavaScript y la aventura dentro. Diseño y estado en
+[WEB_TARGET_DESIGN.md](WEB_TARGET_DESIGN.md); lo esencial:
+
+- **Intérprete en JavaScript** en `src/cydc/cydc/web/`: un port fichero a fichero del
+  runtime de ZX-V (`vm.js`, `text.js`, `screen.js`, `sound.js`...), más la
+  librería de música (`music.js`) y el sintetizador (`synth.js`, en un
+  AudioWorklet) del SDK de ZX-V. Son scripts planos que comparten ámbito; no hay
+  paso de build: `cydc_web.py` los concatena en la plantilla `page.html`.
+- **Empaquetador** `src/cydc/cydc/cydc_web.py`: los mismos bancos que `zxv`
+  (`cydc_zxv.zxv_items`), en base64 dentro de la página. `build_zxv_target` sirve a
+  los dos targets.
+- **Pruebas**: `tests/web_host.js` es el gemelo en Node del `cyd_host` de ZX-V
+  (mismo guion de teclas, mismas salidas); `tests/test_web.py` vuelve a pasar las
+  pruebas de `test_zxv.py` con `TARGET = "web"` y compara las dos pantallas píxel a
+  píxel.
+- **Proyecto**: `target = web` con las mismas claves que `zxv`; la GUI y `make_adv`
+  abren la página en el navegador.

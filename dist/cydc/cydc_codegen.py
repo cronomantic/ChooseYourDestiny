@@ -1672,9 +1672,9 @@ class CydcCodegen(object):
                 # transform to byte representation
                 if opcode in self.ZXV_OPCODES:
                     number, command = self.ZXV_OPCODES[opcode]
-                    if self.target != "zxv":
+                    if self.target not in ("zxv", "web"):
                         self._fail(self._(
-                            "ERROR: {command} only exists on the zxv target (ZX-V)."
+                            "ERROR: {command} only exists on the zxv and web targets."
                         ).format(command=command))
                     q = number * 2 + 1
                 elif opcode not in self.opcodes:

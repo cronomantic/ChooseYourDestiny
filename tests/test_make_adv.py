@@ -81,10 +81,10 @@ def output_folder(wd):
     return Path(wd) / PROJECT / "OUTPUT"
 
 
-def make_project(wd, target, zesarux_path=None, project_var=PROJECT):
+def make_project(wd, target, zesarux_path=None, project_var=PROJECT, run="internal"):
     """A CYD folder in wd (the real make_adventure.py and dist/) with a project
     in wd/juego that compiles GAME for target, and its script with
-    RUN_EMULATOR=internal and PROJECT=project_var."""
+    RUN_EMULATOR=run and PROJECT=project_var."""
     wd = Path(wd)
     shutil.copy(REPO / "make_adventure.py", wd)
     _link_dir(wd / "dist", REPO / "dist")
@@ -102,7 +102,7 @@ def make_project(wd, target, zesarux_path=None, project_var=PROJECT):
     (game / "cyd_project.ini").write_text(
         f"[project]\nname = {GAME}\nmain = {GAME}.cyd\ntarget = {target}\n", encoding="utf-8")
 
-    config = {"PROJECT": project_var, "RUN_EMULATOR": "internal",
+    config = {"PROJECT": project_var, "RUN_EMULATOR": run,
               "ZESARUX_PATH": zesarux_path or ""}
     text = (REPO / SCRIPT).read_text(encoding="utf-8")
     for name, value in config.items():
@@ -236,6 +236,15 @@ class TestInternalEmulator(unittest.TestCase):
         code, output = run_script(wd)
         self.assertEqual(code, 0, output)
         self.assertIn("the ZX-V emulator was not found", output)
+
+    def test_web_makes_a_page(self):
+        """web: the .html in the output folder. (With RUN_EMULATOR=internal it
+        would open in the browser: not here.)"""
+        wd = new_folder(self)
+        make_project(wd, "web", run="none")
+        code, output = run_script(wd)
+        self.assertEqual(code, 0, output)
+        self.assertTrue((output_folder(wd) / f"{GAME}.html").is_file(), output)
 
     def test_esxdos_with_the_folder_as_its_sd(self):
         wd, output, exe, folder, args = self.run_target("esxdos")

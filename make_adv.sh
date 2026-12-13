@@ -27,7 +27,7 @@ PROJECT=""
 
 # Target platform, instead of the project's: 48k, 128k (for TAP), plus3 (for
 # DSK), esxdos (TAP + DAT for the SD card), mld, or mld128 (for MLD), zxv (for
-# ZX-V). Empty: the project's.
+# ZX-V), web (a web page, .html). Empty: the project's.
 TARGET=""
 
 # Name of the game, instead of the project's (empty: the project's). The
@@ -41,7 +41,8 @@ CYDC_EXTRA_PARAMS=""
 # Run emulator after successful compilation
 # Options:
 #   none     - Do not run emulator
-#   internal - Run with ZEsarUX (see ZESARUX_PATH below)
+#   internal - Run with ZEsarUX (see ZESARUX_PATH below); zxv in the ZX-V
+#              emulator, web in the default browser
 #   custom   - Run with custom command (edit CUSTOM_EMULATOR_CMD below)
 RUN_EMULATOR="none"
 
@@ -87,7 +88,7 @@ SCRIPT_DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
 # Arguments: the project and the target, in any order.
 for ARG in "$@"; do
     case "${ARG,,}" in
-        48k|128k|plus3|esxdos|mld|mld128|zxv) TARGET="${ARG,,}" ;;
+        48k|128k|plus3|esxdos|mld|mld128|zxv|web) TARGET="${ARG,,}" ;;
         *) PROJECT="${ARG}" ;;
     esac
 done
@@ -181,6 +182,7 @@ case "${TARGET}" in
     plus3)      EXT_GLOB="[dD][sS][kK]" ;;
     mld|mld128) EXT_GLOB="[mM][lL][dD]" ;;
     zxv)        EXT_GLOB="[zZ][xX][vV]" ;;
+    web)        EXT_GLOB="[hH][tT][mM][lL]" ;;
     *)          EXT_GLOB="[tT][aA][pP]" ;;
 esac
 OUTPUT_FILE=""
@@ -282,7 +284,22 @@ find_zxv() {
 }
 
 # Run emulator if configured
-if [ "${RUN_EMULATOR}" == "internal" ] && [ "${TARGET}" == "zxv" ]; then
+if [ "${RUN_EMULATOR}" == "internal" ] && [ "${TARGET}" == "web" ]; then
+    echo ""
+    if [ -z "${OUTPUT_FILE}" ]; then
+        echo "Warning: compiled file not found for ${GAME} (${TARGET})."
+    else
+        # The page in the default browser.
+        echo "Opening ${OUTPUT_FILE} in the browser..."
+        if command -v xdg-open >/dev/null 2>&1; then
+            xdg-open "${OUTPUT_FILE}" >/dev/null 2>&1 &
+        elif command -v open >/dev/null 2>&1; then
+            open "${OUTPUT_FILE}"
+        else
+            echo "Warning: no xdg-open or open to launch the browser: open ${OUTPUT_FILE} yourself."
+        fi
+    fi
+elif [ "${RUN_EMULATOR}" == "internal" ] && [ "${TARGET}" == "zxv" ]; then
     echo ""
     echo "Launching with the ZX-V emulator..."
     ZXV="$(find_zxv)"

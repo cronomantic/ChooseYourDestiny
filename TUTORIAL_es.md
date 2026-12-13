@@ -2838,3 +2838,22 @@ que la música no se corta.
 Si quieres el doble de texto por pantalla, compila con `--zxv-mode 1`: 64 columnas
 y 48 filas. Y en vez de `.scr` puedes poner imágenes `.png` de hasta 16 colores,
 sin *color clash*. Todos los detalles están en el manual, sección **Target ZX-V**.
+
+## Tu aventura en la web
+
+Tu aventura también puede ser una página web, para jugarla en cualquier navegador
+o subirla a itch.io. Compílala con el target `web`:
+
+```
+cydc web aventura.cyd SJASMPLUS_PATH OUTPUT_PATH
+```
+
+El resultado es un único `.html` con todo dentro: ábrelo con doble clic para
+probarlo, o súbelo tal cual (a itch.io, dentro de un `.zip`). En la GUI, elige
+**Web (HTML)** como objetivo; con el emulador interno, la abre en el navegador al
+compilar.
+
+Por dentro es el motor de ZX-V reescrito en JavaScript, así que todo lo del
+capítulo anterior vale aquí también: los 16 colores, `PALETTE`, los fundidos, las
+PNG, `SAMPLE`, `AYFX` y el modo de 64 columnas. Las partidas guardadas se quedan en
+el navegador del jugador.

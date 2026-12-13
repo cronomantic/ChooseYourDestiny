@@ -34,7 +34,7 @@ import re
 
 PROJECT_FILE = "cyd_project.ini"
 
-TARGETS = ("48k", "128k", "plus3", "esxdos", "mld", "mld128", "zxv")
+TARGETS = ("48k", "128k", "plus3", "esxdos", "mld", "mld128", "zxv", "web")
 
 # section -> [(key, default)]. A path default is relative to the project root.
 SCHEMA = {
@@ -54,8 +54,8 @@ SCHEMA = {
         ("include_paths", ""),  # folders separated by ";"
         ("lib_paths", ""),
         ("import_paths", ""),
-        ("samples", "SAMPLES"),     # zxv: NNN.wav for SAMPLE
-        ("ayfx", "AYFX.afb"),       # zxv: the AYFX bank for AYFX
+        ("samples", "SAMPLES"),     # zxv, web: NNN.wav for SAMPLE
+        ("ayfx", "AYFX.afb"),       # zxv, web: the AYFX bank for AYFX
     ],
     "options": [
         ("image_lines", "192"),
@@ -80,7 +80,7 @@ SCHEMA = {
         ("pause_after_load", ""),
         ("keep_temp", "no"),
         ("backup", "no"),
-        ("zxv_mode", "0"),          # zxv: screen mode, 0 (256x192) or 1 (512x384)
+        ("zxv_mode", "0"),          # zxv, web: screen mode, 0 (256x192) or 1 (512x384)
     ],
 }
 
@@ -328,7 +328,7 @@ def new_project(folder, name=None, target="128k"):
     os.makedirs(folder, exist_ok=True)
     if os.path.exists(os.path.join(folder, main)):
         raise ProjectError("file_exists", os.path.join(folder, main))
-    for sub in ("IMAGES", "TRACKS") + (("SAMPLES",) if target == "zxv" else ()):
+    for sub in ("IMAGES", "TRACKS") + (("SAMPLES",) if target in ("zxv", "web") else ()):
         os.makedirs(os.path.join(folder, sub), exist_ok=True)
     with open(os.path.join(folder, main), "w", encoding="utf-8") as f:
         f.write(NEW_GAME.format(name=name))
@@ -394,8 +394,9 @@ def compiler_args(project, target=None, check=False, cyd_home=None):
         a += ["--token-format", project.get("token_format").strip()]
     if project.get("pause_after_load").strip():
         a += ["-pause", project.get("pause_after_load").strip()]
-    if (target or project.target) == "zxv":
-        # Only the zxv target has them (the compiler refuses them elsewhere).
+    if (target or project.target) in ("zxv", "web"):
+        # Only the zxv and web targets have them (the compiler refuses them
+        # elsewhere).
         samples, ayfx = project.path("samples"), project.path("ayfx")
         if samples and os.path.isdir(samples):
             a += ["-smp", samples]

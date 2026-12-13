@@ -1754,20 +1754,29 @@ msgstr "El resto del intérprete, por sí solo, ya no cabe en {model}."
 msgid "With -trim, the code of the commands the game does not use is left out."
 msgstr "Con -trim se quita el código de los comandos que el juego no usa."
 
-msgid "{command} only exists on the zxv target (ZX-V)."
-msgstr "{command} solo existe en el target zxv (ZX-V)."
+msgid "{command} only exists on the zxv and web targets."
+msgstr "{command} solo existe en los targets zxv y web."
 
-msgid "ERROR: {command} only exists on the zxv target (ZX-V)."
-msgstr "ERROR: {command} solo existe en el target zxv (ZX-V)."
+msgid "ERROR: {command} only exists on the zxv and web targets."
+msgstr "ERROR: {command} solo existe en los targets zxv y web."
 
 msgid "{loc}: Syntax error on PALETTE command: it takes four values (colour, red, green, blue)."
 msgstr "{loc}: Error de sintaxis en el comando PALETTE: lleva cuatro valores (color, rojo, verde y azul)."
 
-msgid "[zxv] Screen mode: 0 = 256x192, 32x24 characters (default); 1 = 512x384, 64x48 characters"
-msgstr "[zxv] Modo de pantalla: 0 = 256x192, 32x24 caracteres (por defecto); 1 = 512x384, 64x48 caracteres"
+msgid "[zxv, web] Screen mode: 0 = 256x192, 32x24 characters (default); 1 = 512x384, 64x48 characters"
+msgstr "[zxv, web] Modo de pantalla: 0 = 256x192, 32x24 caracteres (por defecto); 1 = 512x384, 64x48 caracteres"
 
-msgid "[zxv] Folder with the samples for SAMPLE: NNN.wav"
-msgstr "[zxv] Carpeta con las muestras de SAMPLE: NNN.wav"
+msgid "[zxv, web] Folder with the samples for SAMPLE: NNN.wav"
+msgstr "[zxv, web] Carpeta con las muestras de SAMPLE: NNN.wav"
 
-msgid "[zxv] AYFX bank (.afb) for AYFX"
-msgstr "[zxv] Banco de efectos AYFX (.afb) de AYFX"
+msgid "[zxv, web] AYFX bank (.afb) for AYFX"
+msgstr "[zxv, web] Banco de efectos AYFX (.afb) de AYFX"
+
+msgid "Model of spectrum to target (mld/mld128 are EXPERIMENTAL; zxv is the ZX-V machine; web, a web page)"
+msgstr "Modelo de Spectrum de destino (mld/mld128 son EXPERIMENTALES; zxv es la máquina ZX-V; web, una página web)"
+
+msgid "Packing the adventure for the web..."
+msgstr "Empaquetando la aventura para la web..."
+
+msgid "ERROR: could not write the web page: {e}"
+msgstr "ERROR: no se pudo escribir la página web: {e}"

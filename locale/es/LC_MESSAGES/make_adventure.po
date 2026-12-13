@@ -317,13 +317,13 @@ msgid "too many arguments: {item}"
 msgstr "demasiados argumentos: {item}"
 
 #: make_adventure.py
-msgid "[zxv] screen mode: 0 = 256x192, 32x24 characters; 1 = 512x384, 64x48 characters"
-msgstr "[zxv] modo de pantalla: 0 = 256x192, 32x24 caracteres; 1 = 512x384, 64x48 caracteres"
+msgid "[zxv, web] screen mode: 0 = 256x192, 32x24 characters; 1 = 512x384, 64x48 characters"
+msgstr "[zxv, web] modo de pantalla: 0 = 256x192, 32x24 caracteres; 1 = 512x384, 64x48 caracteres"
 
 #: make_adventure.py
-msgid "[zxv] path to the directory with the samples (NNN.wav) for SAMPLE"
-msgstr "[zxv] ruta a la carpeta con las muestras (NNN.wav) de SAMPLE"
+msgid "[zxv, web] path to the directory with the samples (NNN.wav) for SAMPLE"
+msgstr "[zxv, web] ruta a la carpeta con las muestras (NNN.wav) de SAMPLE"
 
 #: make_adventure.py
-msgid "[zxv] path to the AYFX bank (.afb) for AYFX"
-msgstr "[zxv] ruta al banco AYFX (.afb) de AYFX"
+msgid "[zxv, web] path to the AYFX bank (.afb) for AYFX"
+msgstr "[zxv, web] ruta al banco AYFX (.afb) de AYFX"

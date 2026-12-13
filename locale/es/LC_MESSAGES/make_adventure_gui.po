@@ -130,8 +130,8 @@ msgid "Do nothing"
 msgstr "No hacer nada"
 
 #: make_adventure_gui.py:455
-msgid "Internal (ZEsarUX in ./tools/; for ZX-V, its emulator)"
-msgstr "Interno (ZEsarUX en ./tools/; para ZX-V, su emulador)"
+msgid "Internal (ZEsarUX in ./tools/; for ZX-V, its emulator; for the web, the browser)"
+msgstr "Interno (ZEsarUX en ./tools/; para ZX-V, su emulador; para la web, el navegador)"
 
 #: make_adventure_gui.py:456
 msgid "System default application"
@@ -685,16 +685,16 @@ msgid "Keep the intermediate files"
 msgstr "Conservar los ficheros intermedios"
 
 #: make_adventure_gui.py
-msgid "Samples path (ZX-V):"
-msgstr "Carpeta de muestras (ZX-V):"
+msgid "Samples path (ZX-V, web):"
+msgstr "Carpeta de muestras (ZX-V, web):"
 
 #: make_adventure_gui.py
-msgid "AYFX bank (ZX-V):"
-msgstr "Banco AYFX (ZX-V):"
+msgid "AYFX bank (ZX-V, web):"
+msgstr "Banco AYFX (ZX-V, web):"
 
 #: make_adventure_gui.py
-msgid "512x384 screen, 64x48 characters (ZX-V only)"
-msgstr "Pantalla de 512x384, 64x48 caracteres (solo ZX-V)"
+msgid "512x384 screen, 64x48 characters (ZX-V and web)"
+msgstr "Pantalla de 512x384, 64x48 caracteres (ZX-V y web)"
 
 #: make_adventure_gui.py
 msgid "ZX-V's mode 1: twice the text per screen. Without it, the Spectrum's 256x192."
@@ -723,3 +723,6 @@ msgstr "zxv (zxv.exe en Windows), para ejecutar el target zxv con el emulador in
 #: make_adventure_gui.py
 msgid "The ZX-V emulator of the settings doesn't exist: {}"
 msgstr "No existe el emulador de ZX-V de la configuración: {}"
+
+msgid "Opening {} in the browser…"
+msgstr "Abriendo {} en el navegador…"

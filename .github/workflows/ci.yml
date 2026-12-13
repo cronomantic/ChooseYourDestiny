@@ -60,6 +60,10 @@ jobs:
         if: runner.os == 'Linux'
         run: test -x src/zxv/build/cyd_host
 
+      # The web target's tests run its JavaScript interpreter in Node.
+      - name: Check the web target tests will run
+        run: node --version
+
       # Full suite. On Windows the tests that need sjasmplus use
       # tools/sjasmplus.exe and the emulator tests skip themselves; on Linux
       # everything runs.
@@ -86,7 +90,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force output/ci | Out-Null
-          $models = @("48k", "128k", "plus3", "mld", "mld128", "zxv")
+          $models = @("48k", "128k", "plus3", "mld", "mld128", "zxv", "web")
           foreach ($m in $models) {
             python src/cydc/cydc/cydc.py -img examples/test/IMAGES -trk examples/test/TRACKS -t examples/test/tokens.json $m examples/test/test.cyd tools/sjasmplus.exe output/ci
             if ($LASTEXITCODE -ne 0) { throw "Compilation failed for $m" }
@@ -99,3 +103,4 @@ jobs:
           if (-not (Test-Path "output/ci/test.dsk")) { throw "Missing DSK output" }
           if (-not (Test-Path "output/ci/test.MLD")) { throw "Missing MLD output" }
           if (-not (Test-Path "output/ci/test.zxv")) { throw "Missing ZXV output" }
+          if (-not (Test-Path "output/ci/test.html")) { throw "Missing web output" }

@@ -2841,3 +2841,22 @@ If you want twice the text per screen, compile with `--zxv-mode 1`: 64 columns
 and 48 rows. And instead of `.scr` files you can use `.png` pictures of up to 16
 colors, with no color clash. All the details are in the manual, section
 **ZX-V target**.
+
+## Your adventure on the web
+
+Your adventure can also be a web page, to play in any browser or to upload to
+itch.io. Compile it with the `web` target:
+
+```
+cydc web adventure.cyd SJASMPLUS_PATH OUTPUT_PATH
+```
+
+The result is a single `.html` file with everything inside: double-click it to
+try it, or upload it as it is (to itch.io, inside a `.zip`). In the GUI, choose
+**Web (HTML)** as the target; with the internal emulator, it opens in the browser
+after compiling.
+
+Inside, it is the ZX-V engine rewritten in JavaScript, so everything in the
+previous chapter applies here too: the 16 colors, `PALETTE`, the fades, PNG
+pictures, `SAMPLE`, `AYFX` and the 64-column mode. Saved games stay in the
+player's browser.

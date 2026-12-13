@@ -198,6 +198,9 @@ class TestHelpers(unittest.TestCase):
             open(os.path.join(wd, "aventuralarga.zxv"), "w").close()  # not cut
             self.assertEqual(gui.find_compiled_file("zxv", "aventuralarga", wd),
                              os.path.join(wd, "aventuralarga.zxv"))
+            open(os.path.join(wd, "juego.html"), "w").close()
+            self.assertEqual(gui.find_compiled_file("web", "juego", wd),
+                             os.path.join(wd, "juego.html"))
 
     def test_source_is_found_under_the_project(self):
         with tempfile.TemporaryDirectory() as wd:
@@ -366,6 +369,18 @@ class TestMainWindow(unittest.TestCase):
             self.assertEqual(len(launched), 1)
             self.root.update()
             self.assertIn("doesn't exist", self.app.log.get("1.0", "end"))
+
+    def test_web_opens_in_the_browser(self):
+        """web with the internal emulator: the page in the default browser."""
+        opened = []
+        with tempfile.TemporaryDirectory() as wd, \
+                mock.patch.object(gui.webbrowser, "open", lambda url: opened.append(url)):
+            game = os.path.join(wd, "juego.html")
+            open(game, "w").close()
+            self.app._run_emulator("web", "juego", wd, "internal")
+        self.assertEqual(len(opened), 1)
+        self.assertTrue(opened[0].startswith("file:"), opened)
+        self.assertTrue(opened[0].endswith("/juego.html"), opened)
 
     def test_log_replaces_a_redrawn_line(self):
         self.app._log("Compiling")
