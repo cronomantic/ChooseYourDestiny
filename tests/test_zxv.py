@@ -666,6 +666,23 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
             banks = _banks(_build("[[ TRACK 0 : PLAY 1 : WAITKEY ]]", wd, "-trk", str(trk)))
         self.assertEqual((banks["t0"], banks["t1"], banks["t2"]), (zxm, pt3, ts))
 
+    def test_old_zxm_warns(self):
+        """A .zxm the SDK's player can't play (ZXVMUS01, the old format, or
+        not a .zxm at all) is packed, with a warning; a ZXVMUS02 one, none."""
+        with tempfile.TemporaryDirectory() as wd:
+            trk = Path(wd) / "TRACKS"
+            trk.mkdir()
+            (trk / "000.zxm").write_bytes(b"ZXVMUS01" + bytes(100))
+            (trk / "001.zxm").write_bytes(b"ZXVMUS02" + bytes(100))
+            src = Path(wd) / "t.cyd"
+            src.write_text("[[ TRACK 0 : WAITKEY ]]", encoding="utf-8")
+            r = subprocess.run([sys.executable, str(CYDC), TARGET, str(src), str(src), wd, "-n", "t",
+                                "-trk", str(trk)], capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        warnings = [ln for ln in r.stdout.splitlines() if "ZXVMUS02" in ln]
+        self.assertEqual(len(warnings), 1, r.stdout)
+        self.assertIn("000.zxm", warnings[0].lower())
+
     def test_border_0_15(self):
         """BORDER 8-15 on ZX-V: any of the 16 colours; above 15, nothing."""
         with tempfile.TemporaryDirectory() as wd:

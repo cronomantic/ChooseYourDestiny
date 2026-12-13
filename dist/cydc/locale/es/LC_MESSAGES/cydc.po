@@ -1780,3 +1780,6 @@ msgstr "Empaquetando la aventura para la web..."
 
 msgid "ERROR: could not write the web page: {e}"
 msgstr "ERROR: no se pudo escribir la página web: {e}"
+
+msgid "{fpath} is not a .zxm the player can play (it wants ZXVMUS02; save it again with zxv-music): it won't sound."
+msgstr "{fpath} no es un .zxm que pueda tocar el reproductor (necesita ZXVMUS02; vuelve a guardarlo con zxv-music): no sonará."

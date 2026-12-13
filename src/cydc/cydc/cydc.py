@@ -1077,6 +1077,13 @@ def main():
                 if os.path.isfile(fpath):
                     with open(fpath, "rb") as f:
                         b = list(f.read())
+                        if fpath.lower().endswith(".zxm") and bytes(b[:8]) != b"ZXVMUS02":
+                            # The SDK's player only plays ZXVMUS02: an older .zxm
+                            # (ZXVMUS01) or another file would not sound.
+                            emit_warning("COMPILER", _(
+                                "{fpath} is not a .zxm the player can play (it wants "
+                                "ZXVMUS02; save it again with zxv-music): it won't sound."
+                            ).format(fpath=fpath))
                         if (model in ("plus3", "esxdos")) and (len(b) > (8 * 1024)):
                             sys.exit(
                                 _("ERROR: Invalid PT3 file {fpath}, it is too big").format(fpath=fpath)

@@ -831,7 +831,9 @@ la pantalla) y deja el resto como estaba.
   segundo AY, sin quitarle canales a la música.
 - `TRACK` acepta también módulos TurboSound (dos AY, con extensión `.pt3`) y el
   formato propio de ZX-V, `.zxm`, que lleva sus propias muestras: en la carpeta de
-  música, `NNN.zxm` si no hay `NNN.pt3`.
+  música, `NNN.zxm` si no hay `NNN.pt3`. Tiene que ser del formato actual
+  (`ZXVMUS02`): uno antiguo (`ZXVMUS01`) no suena, y el compilador avisa; basta con
+  volver a guardarlo con `zxv-music`.
 
 Usar `PALETTE`, `FADEIN`, `FADEOUT` con un solo valor, `SAMPLE` o `AYFX` en otro
 target es un error de compilación.
