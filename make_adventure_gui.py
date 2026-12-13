@@ -134,6 +134,7 @@ MAX_RECENT = 8
 # The GUI's settings: (key, attribute, type), all in its [gui] section.
 _GLOBAL_KEYS = [
     ("sjasmplus",          "var_sjasmplus",          "str"),
+    ("zxv_emulator",       "var_zxv_emulator",       "str"),
     ("run_emulator",       "var_run_emulator",       "str"),
     ("verbose",            "var_verbose",            "bool"),
     ("app_font_size",      "var_app_font_size",      "int"),
@@ -867,6 +868,15 @@ class SettingsDialog(tk.Toplevel):
         ttk.Button(tools, text=_("Browse…"),
                    command=lambda: self._browse_file(self.app.var_sjasmplus, False)).grid(
             row=0, column=2, **pad)
+        ttk.Label(tools, text=_("ZX-V emulator:")).grid(row=1, column=0, sticky=tk.W, **pad)
+        zxv_entry = ttk.Entry(tools, textvariable=self.app.var_zxv_emulator)
+        zxv_entry.grid(row=1, column=1, sticky=tk.EW, **pad)
+        Tooltip(zxv_entry, _("zxv (zxv.exe on Windows), to run the zxv target with the "
+                             "internal emulator. Empty: look for it in tools/ (a zxv or "
+                             "ZX-V* folder) and on the PATH."))
+        ttk.Button(tools, text=_("Browse…"),
+                   command=lambda: self._browse_file(self.app.var_zxv_emulator, False)).grid(
+            row=1, column=2, **pad)
 
     # ── Compiler tab ───────────────────────────────────────────────────────
 
@@ -1286,6 +1296,7 @@ class MakeAdventureGUI:
         self.var_tokens_file = tk.StringVar()
         self.var_charset_file = tk.StringVar()
         self.var_sjasmplus = tk.StringVar()
+        self.var_zxv_emulator = tk.StringVar()
         self.var_min_length = tk.IntVar()
         self.var_max_length = tk.IntVar()
         self.var_superset_limit = tk.IntVar()
@@ -1350,6 +1361,7 @@ class MakeAdventureGUI:
         cyd_project.ini writes them) and the GUI's."""
         self._set_project_defaults()
         self.var_sjasmplus.set(self.paths["sjasmplus_path"])
+        self.var_zxv_emulator.set("")
         self.var_verbose.set(False)
         self.var_run_emulator.set("none")
         # Appearance defaults
@@ -2188,7 +2200,11 @@ class MakeAdventureGUI:
                 self._log(_("Failed to open file: {}").format(exc))
 
         elif run_mode == "internal" and model == "zxv":
-            zxv = find_zxv(self.paths["tools_path"])
+            zxv = self.var_zxv_emulator.get().strip()
+            if zxv and not os.path.isfile(zxv):
+                self._log(_("The ZX-V emulator of the settings doesn't exist: {}").format(zxv))
+                return
+            zxv = zxv or find_zxv(self.paths["tools_path"])
             if zxv is None:
                 self._log(_("The ZX-V emulator was not found in {} (a zxv or ZX-V* folder) "
                             "or on the PATH. Download it from "

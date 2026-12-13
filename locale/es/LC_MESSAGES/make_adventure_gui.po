@@ -711,3 +711,15 @@ msgstr "Lanzando el emulador de ZX-V: {} {}"
 #: make_adventure_gui.py
 msgid "Failed to launch the ZX-V emulator: {}"
 msgstr "No se ha podido lanzar el emulador de ZX-V: {}"
+
+#: make_adventure_gui.py
+msgid "ZX-V emulator:"
+msgstr "Emulador de ZX-V:"
+
+#: make_adventure_gui.py
+msgid "zxv (zxv.exe on Windows), to run the zxv target with the internal emulator. Empty: look for it in tools/ (a zxv or ZX-V* folder) and on the PATH."
+msgstr "zxv (zxv.exe en Windows), para ejecutar el target zxv con el emulador interno. Vacío: se busca en tools/ (una carpeta zxv o ZX-V*) y en el PATH."
+
+#: make_adventure_gui.py
+msgid "The ZX-V emulator of the settings doesn't exist: {}"
+msgstr "No existe el emulador de ZX-V de la configuración: {}"

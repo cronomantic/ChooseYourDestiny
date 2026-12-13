@@ -558,6 +558,12 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
         self.assertEqual(flags[0], 0x42)    # ink 2 + bright
         self.assertEqual(flags[1], 0x02)    # C, D: ink 2, no bright
 
+    def test_border_0_15(self):
+        """BORDER 8-15 on ZX-V: any of the 16 colours; above 15, nothing."""
+        with tempfile.TemporaryDirectory() as wd:
+            self.run_flags("[[ BORDER 12 : BORDER 16 : WAITKEY ]]", wd)
+            self.assertEqual(Path(wd, "s.ppm.border").read_text().strip(), "12")
+
     def test_palette_and_fades(self):
         """PALETTE changes a colour at once; FADEOUT n leaves the screen
         black until FADEIN; FADEOUT of 4 values is still the Spectrum's."""

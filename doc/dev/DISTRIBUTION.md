@@ -100,6 +100,10 @@ optional arguments:
 - Assets (images, fonts)
 - License and README files
 - Translation files (.mo compiled from .po)
+- The ZX-V runtime (`cydc/zxv/cyd_zxv.zxv`), already built: the compiler packs the
+  `zxv` adventures onto it. Building it again needs the RISC-V toolchain and the
+  ZX-V SDK (`make -C src/zxv install`, with the submodule `external/ZX-V`); the
+  packages don't.
 
 There is no game in CYD's own folder any more (no root `test.cyd`, `tokens.json`,
 `IMAGES/readme.txt` or `TRACKS/readme.txt`): every game is a project in its own

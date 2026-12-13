@@ -806,7 +806,7 @@ doble de texto por pantalla. Las imágenes `.scr` ocupan su tamaño real
 - `INK` y `PAPER` aceptan valores de 0 a 15. De 8 a 15 son los colores
   brillantes, y cada píxel lleva el suyo, así que en una misma celda puede haber
   tinta brillante y papel normal. De 0 a 7 funcionan como en el Spectrum, con
-  `BRIGHT`.
+  `BRIGHT`. `BORDER` también acepta de 0 a 15.
 - [`PALETTE`](#palette-varexpression-varexpression-varexpression-varexpression)
   cambia cualquiera de los 16 colores.
 - [`FADEOUT`](#fadeout-varexpression) con un solo valor funde toda la pantalla a
@@ -1887,7 +1887,7 @@ Define el valor del color del fondo (papel). Valores de 0-7, correspondientes a 
 
 ### BORDER varexpression
 
-Define el color del borde, valores 0-7.
+Define el color del borde, valores 0-7. En ZX-V, de 0 a 15 (ver [Target ZX-V](#target-zx-v)).
 
 ### BRIGHT varexpression
 
@@ -2619,7 +2619,7 @@ export CYD_LANG=es
 | Categoría | Opciones |
 |-----------|----------|
 | **Proyecto** | Carpeta (Nuevo…, Abrir…, Recientes), Fichero principal, Nombre del juego, Objetivo (48k/128k/plus3/mld/mld128/esxdos/zxv) |
-| **Rutas** | Las del proyecto (relativas a su carpeta): carpeta de salida, imágenes, pistas, archivo SFX, pantalla de carga, archivo de tokens, juego de caracteres, carpetas de INCLUDE / INCLUDE LIB / IMPORT, y las de ZX-V: carpeta de muestras y banco AYFX. Las de este ordenador: ejecutable de SjASMPlus |
+| **Rutas** | Las del proyecto (relativas a su carpeta): carpeta de salida, imágenes, pistas, archivo SFX, pantalla de carga, archivo de tokens, juego de caracteres, carpetas de INCLUDE / INCLUDE LIB / IMPORT, y las de ZX-V: carpeta de muestras y banco AYFX. Las de este ordenador: ejecutable de SjASMPlus y emulador de ZX-V (vacío: se busca en `tools/` y en el `PATH`) |
 | **Compilador** | Líneas de visualización de imagen, Límites de abreviaturas de texto, Límite de superconjunto, Modo detallado, Dividir textos entre bancos, Quitar el código del intérprete que no se usa, Mostrar bytecode, Conservar los ficheros intermedios, Permitir instrucciones sin dos puntos, Pausa tras carga, Soporte WyzTracker, Disco 720KB, Pantalla de 512x384 (ZX-V) |
 | **Post-Compilación** | Ejecutar emulador después de compilar (ZEsarUX, o el emulador de ZX-V con `zxv`), Copia de seguridad del guion principal |
 | **Apariencia** | Tamaño de fuente, Familia/tamaño/colores de fuente de registro |

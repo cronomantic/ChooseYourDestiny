@@ -349,6 +349,24 @@ class TestMainWindow(unittest.TestCase):
         self.assertIn("WARNING [CODEGEN]", log.get(*warnings))
         self.assertTrue(log.compare(errors[0], "<", end))
 
+    def test_zxv_runs_in_the_emulator_of_the_settings(self):
+        """The ZX-V emulator of "This computer", if given, before tools/."""
+        launched = []
+        with tempfile.TemporaryDirectory() as wd, \
+                mock.patch.object(gui.subprocess, "Popen", lambda args, **_k: launched.append(args)):
+            game = os.path.join(wd, "juego.zxv")
+            emulator = os.path.join(wd, "mi_zxv.exe")
+            for f in (game, emulator):
+                open(f, "w").close()
+            self.app.var_zxv_emulator.set(emulator)
+            self.app._run_emulator("zxv", "juego", wd, "internal")
+            self.assertEqual(launched, [[emulator, "--sd", os.path.abspath(wd), os.path.abspath(game)]])
+            self.app.var_zxv_emulator.set(os.path.join(wd, "no.exe"))
+            self.app._run_emulator("zxv", "juego", wd, "internal")
+            self.assertEqual(len(launched), 1)
+            self.root.update()
+            self.assertIn("doesn't exist", self.app.log.get("1.0", "end"))
+
     def test_log_replaces_a_redrawn_line(self):
         self.app._log("Compiling")
         self.app._log("  0% |bar|")

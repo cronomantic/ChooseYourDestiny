@@ -498,7 +498,7 @@ esos comandos en los demas targets con un error claro.
 - **Muestras** (`.wav`), **AYFX**, segundo AY y **doble pagina**: fase 6
   (§12).
 - **Proyecto con target `zxv`**: hecho (§12).
-- **`BORDER` 8-15**: sigue en 0-7, como en el Spectrum.
+- **`BORDER` 8-15**: hecho el 13 dic 2026 (`BORDER` 0-15; por encima, nada).
 
 ### 11.5 Como quedo
 
@@ -588,3 +588,13 @@ pixel con acarreo a la siguiente columna (`spr_wrow`). Las celdas pintadas
 quedan marcadas como nativas (`scr_word_set`). `sprSave`/`sprRestore` ya
 guardaban las palabras de la VRAM y la marca nativa. Verificado en el arnes
 (`test_sprites_from_a_png_sheet`) y en el emulador de ZX-V.
+
+## 14. `BORDER` 0-15 y la ruta del emulador (hecho, 13 dic 2026)
+
+- **`BORDER` 0-15**: el registro de borde de ZX-V es un indice de la paleta, asi
+  que `border()` acepta 0-15 (por encima, nada, como por encima de 7 en el
+  Spectrum). Los fundidos de paleta tambien lo funden. El arnes deja el borde en
+  `OUT.ppm.border` (`test_border_0_15`).
+- **Ruta del emulador en la GUI**: "Emulador de ZX-V" en "Este ordenador" (clave
+  global `zxv_emulator`). Si se da, se usa ese; si no existe, la GUI lo dice y no
+  lanza nada; vacio, se busca como antes (`tools/`, `PATH`).

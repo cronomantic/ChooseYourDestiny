@@ -16,7 +16,8 @@
  *          100 ms and release it for 100 ms
  * Without KEYS the screen is written once the program has had 5 s.
  * The screen is also written when the program ends or a system error
- * stops it. Next to it, OUT.ppm.flags: the 256 variables (FLAGS).
+ * stops it. Next to it, OUT.ppm.flags: the 256 variables (FLAGS), and
+ * OUT.ppm.border: the colour of the border.
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -60,6 +61,13 @@ static void write_flags(void)
     FILE *f = fopen(name, "wb");
     if (f) {
         fwrite(FLAGS, 1, 256, f);
+        fclose(f);
+    }
+    /* And the border's colour (0-15), in OUT.ppm.border. */
+    snprintf(name, sizeof name, "%s.border", s_out);
+    f = fopen(name, "w");
+    if (f) {
+        fprintf(f, "%u\n", host_border);
         fclose(f);
     }
 }

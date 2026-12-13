@@ -54,9 +54,11 @@ void flash(int a, attr_t *attr)
     *attr = (attr_t)((*attr & ~0x80) | (a ? 0x80 : 0));
 }
 
+/* BORDER 0-15: on ZX-V the border is any of the 16 colours of the palette
+ * (the Spectrum takes 0-7). Above 15, nothing, as above 7 there. */
 void border(int a)
 {
-    if (a < 8)
+    if (a < 16)
         scr_border(a);
 }
 

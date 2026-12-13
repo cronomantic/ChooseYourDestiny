@@ -10,6 +10,14 @@
 > banking) leer primero [ARCHITECTURE.md](ARCHITECTURE.md). Este documento asume
 > ese conocimiento. La referencia autoritativa del **lenguaje** es el manual
 > (`MANUAL_es.md`).
+>
+> **ZX-V ya es un target (13 dic 2026)**, aunque por otro camino que el de este
+> documento: no es un Z80, así que lleva un runtime propio en C en lugar de módulos
+> `.asm` intercambiables. Sí sigue la estrategia del §9: una sola gramática con las
+> keywords de todos los targets y validación por target tras el análisis, con sus
+> opcodes propios en los bytes impares. Ver
+> [ZXV_TARGET_DESIGN.md](ZXV_TARGET_DESIGN.md) y [ARCHITECTURE.md](ARCHITECTURE.md)
+> §12.
 
 ---
 

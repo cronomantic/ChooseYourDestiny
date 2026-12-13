@@ -151,6 +151,26 @@ Módulo: [tests/emu_harness.py](../../tests/emu_harness.py).
 - `run_in_zesarux(img, flags_addr, n_bytes, machine=..., dandanator_rom=...)` → `bytes`.
 - `find_sjasmplus()` / `find_zesarux()` → ruta o `None`.
 
+## ZX-V: el runtime en el PC y su emulador
+
+El target `zxv` no se prueba en ZEsarUX: su runtime es C para RISC-V.
+
+- **En el PC** (rápido, determinista, en la suite y en el CI de Linux):
+  `make -C src/zxv host` compila el mismo runtime con un SDK simulado
+  (`src/zxv/host/`) en `src/zxv/build/cyd_host[.exe]`. Uso:
+  `cyd_host JUEGO.zxv SALIDA.ppm "w500 ENTER DOWN"` (teclas por guion, tiempo
+  simulado). Deja la pantalla en `SALIDA.ppm` y, al lado, `.flags` (las 256
+  variables), `.border`, `.beeper`, `.ay` y `.snd` (muestras y AYFX).
+  `tests/test_zxv.py` lo usa; sin el ejecutable, esas pruebas se saltan.
+- **En el emulador de ZX-V** (sus *releases*, o su `zxv-cli`): sin ventana,
+  `zxv-cli --sd CARPETA --type 'LOAD "juego"\n' --frames N --screenshot f.bmp
+  --wav f.wav`; `zxv-cli` no acepta el programa como argumento (`zxv` y `zxv-sdl`
+  sí: `zxv --sd CARPETA CARPETA/juego.zxv`). `--turbo` no sirve: el BASIC no llega
+  a arrancar.
+- **Contra el Spectrum**: un mismo guion en ZEsarUX (48k) y en el PC compara las
+  variables y la pantalla; así se verificaron el texto, las imágenes, el guardado y
+  las librerías (ver ZXV_TARGET_DESIGN.md §10).
+
 ## Limitaciones / notas
 
 - `run_cyd` arranca en 48k; **los 5 targets se verifican en runtime**: 48k/128k/+3

@@ -31,6 +31,14 @@ números con otro nombre o directamente por su número, el compilador avisa
 Todas las rutinas están verificadas automáticamente en el emulador (ZEsarUX vía
 el harness, ver [doc/dev/EMULATOR_TESTING.md](../doc/dev/EMULATOR_TESTING.md)).
 
+**En ZX-V** (target `zxv`) las cuatro librerías funcionan igual, sin cambiar nada:
+no hay Z80, así que el runtime trae su núcleo reescrito en C, que hace lo mismo
+paso a paso (comprobado contra el Spectrum en ZEsarUX con programas aleatorios). Cada
+bloque `ASM` lleva la marca `; zxv-native: <librería>` para que el compilador lo
+sepa; si copias una librería y cambias su ensamblador, en ZX-V se seguirá usando la
+versión en C. Las de sprites aceptan además una hoja PNG, con los colores del sprite
+píxel a píxel (ver el manual, sección `sprites.cyd`).
+
 ---
 
 ## `math16_32.cyd` — aritmética de 16 y 32 bits

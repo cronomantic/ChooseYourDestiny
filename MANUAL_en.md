@@ -805,7 +805,7 @@ and `BLIT` places them anywhere.
 
 - `INK` and `PAPER` take values from 0 to 15. 8 to 15 are the bright colors, and
   each pixel has its own, so the same cell can hold bright ink on normal paper.
-  0 to 7 work as on the Spectrum, with `BRIGHT`.
+  0 to 7 work as on the Spectrum, with `BRIGHT`. `BORDER` also takes 0 to 15.
 - [`PALETTE`](#palette-varexpression-varexpression-varexpression-varexpression)
   changes any of the 16 colors.
 - [`FADEOUT`](#fadeout-varexpression) with a single value fades the whole screen
@@ -1888,7 +1888,7 @@ Defines the background color (paper). Values 0-7, corresponding to the Spectrum 
 
 ### BORDER varexpression
 
-Defines the border color, values 0-7.
+Defines the border color, values 0-7. On ZX-V, 0 to 15 (see [ZX-V target](#zx-v-target)).
 
 ### BRIGHT varexpression
 
@@ -2618,7 +2618,7 @@ export CYD_LANG=es
 | Category | Options |
 |----------|---------|
 | **Project** | Folder (New…, Open…, Recent), Main file, Game name, Target (48k/128k/plus3/mld/mld128/esxdos/zxv) |
-| **Paths** | The project's (relative to its folder): output folder, images, tracks, SFX file, loading screen, tokens file, character set, INCLUDE / INCLUDE LIB / IMPORT folders, and ZX-V's: samples folder and AYFX bank. This computer's: SjASMPlus executable |
+| **Paths** | The project's (relative to its folder): output folder, images, tracks, SFX file, loading screen, tokens file, character set, INCLUDE / INCLUDE LIB / IMPORT folders, and ZX-V's: samples folder and AYFX bank. This computer's: SjASMPlus executable and ZX-V emulator (empty: looked for in `tools/` and on the `PATH`) |
 | **Compiler** | Image display lines, Text abbreviation limits, Superset limit, Verbose mode, Slice texts between banks, Trim interpreter code, Show bytecode, Keep the intermediate files, Strict colon compatibility, Pause-after-load, WyzTracker support, 720 KB disk, 512x384 screen (ZX-V) |
 | **Post-Build** | Run emulator after compilation (ZEsarUX, or the ZX-V emulator for `zxv`), Backup the main script |
 | **Appearance** | Font size, Log font family/size, Log text/background colors |

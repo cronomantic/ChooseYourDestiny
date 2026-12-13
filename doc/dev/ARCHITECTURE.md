@@ -52,7 +52,8 @@ El **bytecode no se guarda en disco como artefacto suelto**: se incrusta como
 
 Orquestador: [cydc.py](../../src/cydc/cydc/cydc.py), función `main()` ([cydc.py:99](../../src/cydc/cydc/cydc.py#L99)).
 Argumentos en [cydc.py:118-313](../../src/cydc/cydc/cydc.py#L118-L313); el posicional
-**`model`** ∈ `{48k,128k,plus3,mld,mld128}` ([cydc.py:280-286](../../src/cydc/cydc/cydc.py#L280)).
+**`model`** ∈ `{48k,128k,plus3,mld,mld128,esxdos,zxv}` ([cydc.py:280-286](../../src/cydc/cydc/cydc.py#L280)).
+`zxv` (ZX-V) no pasa por el ensamblador: ver §12.
 
 Etapas (en orden):
 
@@ -190,6 +191,12 @@ DEFINEs). El parser y el codegen **no tienen ninguna noción de `model`**.
 Implicación para el port CPC: CPC sería **el primer target donde diverge el
 lenguaje/bytecode mismo** (keywords nuevas, aridad distinta, comandos eliminados),
 así que es el primero que **obliga a dar a parser+codegen conciencia de target**.
+
+**Ya no es del todo cierto desde ZX-V (§12):** `zxv` tiene opcodes propios en los
+bytes impares (`CydcCodegen.ZXV_OPCODES`: `PALETTE`, `FADEIN`, `FADEOUT n`,
+`SAMPLE`, `AYFX`), que el codegen solo emite con `codegen.target == "zxv"`, y
+`cydc.py` los rechaza en los demás targets justo tras el análisis. El resto del
+bytecode sigue siendo el mismo para todos.
 
 ### 5.3 Opcodes condicionales (`UNUSED_OP_*`) — driven por `-trim`, no por target
 
@@ -387,3 +394,30 @@ ejecutan las herramientas de autor.** El build lo hace
   o su paso de copia). Es fácil olvidarlo y probar con un `dist/` stale. El
   `PYTHONIOENCODING=utf-8` que fijan ambas herramientas en el subproceso del
   compilador es obligatorio en Windows (consola cp1252 vs barras Unicode de uso de RAM).
+
+---
+
+## 12. El target ZX-V (`zxv`)
+
+ZX-V ([github.com/cronomantic/ZX-V](https://github.com/cronomantic/ZX-V)) es una
+máquina RISC-V de 32 bits: no hay Z80, así que el lado `.asm` no se usa. El diseño
+completo y su estado están en [ZXV_TARGET_DESIGN.md](ZXV_TARGET_DESIGN.md); lo
+esencial para la herramienta:
+
+- **Runtime en C** en `src/zxv/` (`vm.c` con los 128 opcodes y los de ZX-V,
+  `text.c`, `screen.c`, `sound.c`, `wyz.c`, `natives.c`...), compilado con el SDK de
+  ZX-V (submódulo `external/ZX-V`) y la toolchain RISC-V: `make -C src/zxv install`
+  deja el binario en `src/cydc/cydc/zxv/cyd_zxv.zxv`, que va en el repositorio y en
+  `dist/`. Los autores no necesitan la toolchain.
+- **Empaquetador** `src/cydc/cydc/cydc_zxv.py`: `cydc.py` llama a
+  `build_zxv_target`, que genera el bytecode en bloques de 16 KB direccionados desde
+  0 (como MLD), lo empaqueta como bancos del `.zxv` (bloques, arrays, `DATA`,
+  imágenes `.csc` tal cual o PNG, pistas, BeepFx ensamblado, WyzTracker, muestras,
+  AYFX, nombres de rutinas nativas) y los pega al runtime.
+- **Librerías de `lib/`**: sus `CALL` se resuelven a rutinas en C del runtime por la
+  marca `; zxv-native: <librería>` de cada bloque `ASM` (`resolve_natives`).
+- **Pruebas**: `make -C src/zxv host` compila el mismo runtime para el PC
+  (`src/zxv/host/`, SDK simulado); `tests/test_zxv.py` lo ejecuta. El CI de Linux lo
+  hace también.
+- **Proyecto**: `cyd_project` admite `target = zxv` y las claves `samples`, `ayfx` y
+  `zxv_mode`; la GUI y `make_adv` lanzan el `.zxv` en el emulador de ZX-V.

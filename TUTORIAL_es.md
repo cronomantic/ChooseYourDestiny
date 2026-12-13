@@ -2791,6 +2791,10 @@ el `.zxv` a la tarjeta.
 cydc zxv aventura.cyd SJASMPLUS_PATH OUTPUT_PATH
 ```
 
+Para probarla en el PC, descarga el emulador de ZX-V de sus
+[*releases*](https://github.com/cronomantic/ZX-V/releases) y descomprímelo en la
+carpeta `tools` de CYD: la GUI, con el emulador interno, la abre en él al compilar.
+
 Las imágenes, la música, los efectos, las partidas guardadas y las librerías de
 `lib/` funcionan igual. Lo único que se queda fuera son tus rutinas en ensamblador
 Z80 (`IMPORT` y `ASM`).

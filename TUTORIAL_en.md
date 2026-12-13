@@ -2793,6 +2793,11 @@ and copy the `.zxv` file to the card.
 cydc zxv adventure.cyd SJASMPLUS_PATH OUTPUT_PATH
 ```
 
+To try it on your PC, download the ZX-V emulator from its
+[releases](https://github.com/cronomantic/ZX-V/releases) and unpack it in CYD's
+`tools` folder: the GUI, with the internal emulator, opens the game in it after
+compiling.
+
 Pictures, music, effects, saved games and the libraries in `lib/` work the same.
 The only thing left out is your own Z80 assembly routines (`IMPORT` and `ASM`).
 
