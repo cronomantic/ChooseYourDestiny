@@ -715,7 +715,7 @@ animarlos, cambia en cada paso `sprX`/`sprY` al siguiente fotograma de la hoja.
 Hay un ejemplo completo en `examples/sprites`: un personaje que camina por
 caracteres y una pelota que bota píxel a píxel, cada uno en su hueco.
 
-**En ZX-V, con una hoja PNG.** Si la imagen cargada con `PICTURE` es una PNG (ver
+**En ZX-V y en la web, con una hoja PNG.** Si la imagen cargada con `PICTURE` es una PNG (ver
 [Target ZX-V](#target-zx-v)), el sprite conserva sus colores, píxel a píxel. En la
 máscara tapa todo píxel que no sea del color 0; también tapan los píxeles del
 sprite que no son del color 0, como su tinta en el Spectrum. Los píxeles tapados
@@ -725,7 +725,7 @@ color 0), y los demás conservan el fondo. `sprXor` hace la operación XOR con l
 atributos. Las celdas que pinta quedan como las de una PNG: los comandos de
 atributos no las tocan. Funciona igual con `sprites_px.cyd`.
 
-**En ZX-V, en modo 1** (`--zxv-mode 1`, 64x48 caracteres), las mismas rutinas
+**En ZX-V y en la web, en modo 1** (`--zxv-mode 1`, 64x48 caracteres), las mismas rutinas
 cubren toda la pantalla: `sprDX` llega a 63 y `sprDY` a 47, y lo que sale por la
 derecha o por abajo se recorta en esos bordes. Como `sprPY` es un byte, para mover
 un sprite píxel a píxel por debajo de la línea 255 combina `sprDY` (en caracteres)
@@ -812,7 +812,7 @@ doble de texto por pantalla. Las imágenes `.scr` ocupan su tamaño real
 columnas de la imagen (las de una `.scr`, o las que ocupa una PNG más estrecha que
 la pantalla) y deja el resto como estaba.
 
-**Lo que solo existe en ZX-V:**
+**Lo que solo existe en ZX-V (y en la web):**
 
 - `INK` y `PAPER` aceptan valores de 0 a 15. De 8 a 15 son los colores
   brillantes, y cada píxel lleva el suyo, así que en una misma celda puede haber
@@ -835,8 +835,8 @@ la pantalla) y deja el resto como estaba.
   (`ZXVMUS02`): uno antiguo (`ZXVMUS01`) no suena, y el compilador avisa; basta con
   volver a guardarlo con `zxv-music`.
 
-Usar `PALETTE`, `FADEIN`, `FADEOUT` con un solo valor, `SAMPLE` o `AYFX` en otro
-target es un error de compilación.
+Usar `PALETTE`, `FADEIN`, `FADEOUT` con un solo valor, `SAMPLE` o `AYFX` en un
+target del Spectrum es un error de compilación.
 
 ## Target web
 
@@ -1935,15 +1935,15 @@ Controla si al rellenar por completo el área de texto actual, debe solicitar co
 
 ### INK varexpression
 
-Define el valor del color de los caracteres (tinta). Valores de 0-7, correspondientes a los colores del Spectrum. En ZX-V, de 0 a 15: de 8 a 15 son los colores brillantes, independientes de `BRIGHT` (ver [Target ZX-V](#target-zx-v)).
+Define el valor del color de los caracteres (tinta). Valores de 0-7, correspondientes a los colores del Spectrum. En ZX-V y en la web, de 0 a 15: de 8 a 15 son los colores brillantes, independientes de `BRIGHT` (ver [Target ZX-V](#target-zx-v)).
 
 ### PAPER varexpression
 
-Define el valor del color del fondo (papel). Valores de 0-7, correspondientes a los colores del Spectrum. En ZX-V, de 0 a 15, como `INK`.
+Define el valor del color del fondo (papel). Valores de 0-7, correspondientes a los colores del Spectrum. En ZX-V y en la web, de 0 a 15, como `INK`.
 
 ### BORDER varexpression
 
-Define el color del borde, valores 0-7. En ZX-V, de 0 a 15 (ver [Target ZX-V](#target-zx-v)).
+Define el color del borde, valores 0-7. En ZX-V y en la web, de 0 a 15 (ver [Target ZX-V](#target-zx-v)).
 
 ### BRIGHT varexpression
 
@@ -1977,7 +1977,7 @@ Si no se ha cargado dicho fichero, el comando es ignorado.
 
 ### SAMPLE varexpression
 
-**Solo ZX-V.** Toca la muestra indicada, el fichero `NNN.wav` de la carpeta de
+**Solo ZX-V y web.** Toca la muestra indicada, el fichero `NNN.wav` de la carpeta de
 `-smp`, a su altura y sin esperar a que acabe: el guion sigue mientras suena, a la vez
 que la música y que otras muestras (hay hasta 12 a la vez). Si no existe esa muestra,
 el comando es ignorado.
@@ -1989,7 +1989,7 @@ compilación. Se cargan todas al arrancar la aventura.
 
 ### SAMPLE varexpression, varexpression, varexpression
 
-**Solo ZX-V.** Como el anterior, con el volumen (de 0 a 64; sin él, 64) y el
+**Solo ZX-V y web.** Como el anterior, con el volumen (de 0 a 64; sin él, 64) y el
 panorama (0 a la izquierda, 128 en el centro, 255 a la derecha; sin él, 128).
 
 ```
@@ -1998,7 +1998,7 @@ SAMPLE 3, 40, 255      /* la muestra 003.wav, algo más baja, por la derecha */
 
 ### AYFX varexpression
 
-**Solo ZX-V.** Toca el efecto indicado del banco AYFX (`.afb`, el formato de AYFX
+**Solo ZX-V y web.** Toca el efecto indicado del banco AYFX (`.afb`, el formato de AYFX
 Editor) que se pasa al compilar con `-afb`, sin esperar a que acabe. Suena en los
 canales del segundo AY, así que la música, que va en el primero, no se interrumpe;
 si los tres están ocupados, sustituye al efecto que lleva más tiempo sonando. Sin
@@ -2073,7 +2073,7 @@ Los tamaños y posiciones siempre se definen como si fuesen caracteres 8x8. La p
 
 ### FADEOUT varexpression
 
-**Solo ZX-V.** Funde toda la pantalla a negro cambiando la paleta, en el número de
+**Solo ZX-V y web.** Funde toda la pantalla a negro cambiando la paleta, en el número de
 frames indicado (50 por segundo), y espera a que acabe. La pantalla se queda en
 negro hasta un `FADEIN`, aunque se escriba o se dibuje en ella, así que se puede
 preparar la escena siguiente sin que se vea. Con 0, el cambio es inmediato.
@@ -2084,13 +2084,13 @@ FADEOUT 25 : CLEAR : PICTURE 2 : DISPLAY 2 : FADEIN 25
 
 ### FADEIN varexpression
 
-**Solo ZX-V.** Devuelve la pantalla de negro a sus colores en el número de frames
+**Solo ZX-V y web.** Devuelve la pantalla de negro a sus colores en el número de frames
 indicado, después de un `FADEOUT` de un valor, y espera a que acabe. Sin un
 `FADEOUT` antes, no hace nada.
 
 ### PALETTE varexpression, varexpression, varexpression, varexpression
 
-**Solo ZX-V.** Cambia el color indicado (0-15) por el que forman sus componentes
+**Solo ZX-V y web.** Cambia el color indicado (0-15) por el que forman sus componentes
 roja, verde y azul (cada una de 0 a 255). Cambia al momento todo lo que haya en
 pantalla con ese color, texto incluido. Los colores de una imagen PNG con paleta
 propia sustituyen a estos mientras se ve; una imagen sin paleta devuelve los de la
@@ -2751,6 +2751,8 @@ Dos cambios de la 1.7.0 se notan en un juego antiguo aunque compile sin errores:
 
 - [`TYPERATE`](#typerate-expression) usaba los dos bytes del valor al revés. Para que el texto salga a la misma velocidad que antes, multiplica el valor por 256: `TYPERATE 100` pasa a ser `TYPERATE 25600`. El compilador avisa de los valores de 1 a 255.
 - Los menús ya no seleccionan con la tecla `M`, sino con `SPACE` o `ENTER`. Si tu juego le dice al jugador que use la `M`, cambia ese texto o asígnale esa tecla con [`MENUKEY`](#menukey-varexpression-varexpression).
+
+En la 1.8.0, `PALETTE`, `FADEIN`, `SAMPLE` y `AYFX` pasan a ser palabras reservadas, aunque solo se usen en ZX-V y en la web: si tu juego usaba alguna como nombre de una etiqueta, una variable o una constante, cámbiale el nombre.
 
 ## Ejemplos
 

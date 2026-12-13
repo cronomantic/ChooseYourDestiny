@@ -2760,7 +2760,7 @@ You write **only the body** of the routine (no `ORG`, no directives); the compil
     ret
 ```
 
-It works on all the Spectrum targets (48K, 128K, +3, esxdos, mld and mld128); not on ZX-V, which has no Z80. There is a full, runnable example in `examples/import_demo`, and the detailed contract (ABI) reference in the manual, section **Native routines (IMPORT / CALL)**.
+It works on all the Spectrum targets (48K, 128K, +3, esxdos, mld and mld128); not on ZX-V or on the web, which have no Z80. There is a full, runnable example in `examples/import_demo`, and the detailed contract (ABI) reference in the manual, section **Native routines (IMPORT / CALL)**.
 
 ### Writing the assembly inline (`ASM … ENDASM`)
 
