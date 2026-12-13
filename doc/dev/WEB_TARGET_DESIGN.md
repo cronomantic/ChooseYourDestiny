@@ -157,5 +157,18 @@ Hechas las tres fases. Como se comprobo:
   teclado, muestra la PNG con su paleta y suenan `SAMPLE` y `AYFX` (comprobado con
   un analizador en la salida del AudioWorklet).
 
+**Navegadores** (13 dic 2026): Firefox 162 y Edge 159, manejados desde Node
+(WebDriver BiDi y CDP, sin herramientas nuevas), desde `file://` y desde
+`http://`: arranque, teclado, PNG, `SAVE`/`LOAD` en `localStorage`, y suenan
+`SAMPLE`, `AYFX`, PT3, BeepFx y WyzTracker (pico medido en la salida del
+AudioWorklet, 48 kHz). Minimo por las APIs (`DecompressionStream("deflate-raw")`
+es la mas nueva): Chrome/Edge 103, Firefox 113, Safari 16.4. Safari no se ha
+probado (no hay en Windows). Su motor si, en parte: el WebKit 27.2 de Playwright
+para Windows arranca la pagina, se maneja, muestra la PNG y guarda, desde
+`file://` y desde `http://`, sin errores; pero no tiene Web Audio, asi que el
+sonido en Safari sigue sin comprobar (y la pagina funciona, muda, en un navegador
+sin audio). Para iOS la pagina pide `audioSession.type = "playback"`, para que
+suene con el interruptor de silencio.
+
 Aviso: un `.zxm` del formato antiguo (`ZXVMUS01`) no lo toca el reproductor del
 SDK, ni en ZX-V ni en la web; el compilador lo empaqueta igual.

@@ -229,6 +229,10 @@ body { display: flex; align-items: center; justify-content: center; }
         if (!Ctx)
             return;
         try {
+            /* iOS: sound even with the silent switch on, as a game or a video
+             * (Safari 17; elsewhere there is no audioSession). */
+            if (navigator.audioSession)
+                navigator.audioSession.type = "playback";
             audio = new Ctx({ sampleRate: RATE });
             const code = document.getElementById("cyd-synth").textContent + `
 class CydSound extends AudioWorkletProcessor {

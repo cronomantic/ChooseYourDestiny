@@ -847,9 +847,10 @@ El target `web` convierte la aventura en una página web: un único fichero
 cydc web aventura.cyd SJASMPLUS_PATH OUTPUT_PATH
 ```
 
-La página se abre con cualquier navegador actual, también desde el disco (con
-doble clic), y se publica tal cual: en cualquier servidor, o en itch.io dentro de
-un `.zip`. No carga nada de fuera.
+La página se abre con cualquier navegador actual (Chrome o Edge 103, Firefox 113,
+Safari 16.4 o posteriores), también desde el disco (con doble clic), y se publica
+tal cual: en cualquier servidor, o en itch.io dentro de un `.zip`. No carga nada
+de fuera.
 
 **Hace lo mismo que el target ZX-V:** su intérprete es el mismo motor de ZX-V
 reescrito en JavaScript, así que todo lo de la sección

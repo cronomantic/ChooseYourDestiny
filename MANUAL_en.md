@@ -846,9 +846,10 @@ CYD interpreter written in JavaScript and the adventure inside.
 cydc web adventure.cyd SJASMPLUS_PATH OUTPUT_PATH
 ```
 
-The page opens in any current browser, also from the disk (with a double
-click), and is published as it is: on any server, or on itch.io inside a `.zip`.
-It loads nothing from elsewhere.
+The page opens in any current browser (Chrome or Edge 103, Firefox 113, Safari
+16.4 or later), also from the disk (with a double click), and is published as it
+is: on any server, or on itch.io inside a `.zip`. It loads nothing from
+elsewhere.
 
 **It does what the ZX-V target does:** its interpreter is the ZX-V engine
 rewritten in JavaScript, so all of the [ZX-V target](#zx-v-target) section
