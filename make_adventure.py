@@ -34,11 +34,11 @@ import subprocess
 
 # Import i18n from dist/cydc or src/cydc/cydc depending on location
 try:
-    from cydc.cyd_i18n import setup_i18n, _
+    from cydc.cyd_i18n import setup_i18n, set_language, get_language, _
     from cydc import cyd_project
 except ImportError:
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'dist'))
-    from cydc.cyd_i18n import setup_i18n, _
+    from cydc.cyd_i18n import setup_i18n, set_language, get_language, _
     from cydc import cyd_project
 
 
@@ -188,8 +188,9 @@ def main():
         print("ERROR: Invalid python version")
         sys.exit(1)
 
-    # Initialize internationalization
-    setup_i18n(exec, locale_dir="locale")
+    # Initialize internationalization. Its catalogue is in the locale folder next
+    # to this script (a relative one would be taken from cyd_i18n's, the compiler's).
+    setup_i18n(exec, locale_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "locale"))
 
     # setting paths
     curr_path = os.path.abspath(os.path.dirname(__file__))
@@ -553,6 +554,13 @@ def main():
     except NotADirectoryError as f2:
         sys.exit(_("ERROR: Not a valid path:") + f"{f2}")
     given = getattr(args, "_given", set())
+
+    # One language for everything: --lang, or else CYD_LANG or the system's. The
+    # compiler takes it from LANGUAGE (gettext), as when the GUI runs it.
+    language = args.lang or get_language()
+    set_language(language)
+    os.environ["LANGUAGE"] = language
+    os.environ["CYD_LANG"] = language
 
     # --new: a project to start with
     if args.new:

@@ -153,11 +153,29 @@ class TestCompilerArgs(TempDir):
 class TestMakeAdventure(TempDir):
     """make_adventure.py with projects: --new, --describe and what it refuses."""
 
-    def run_it(self, *args):
+    def run_it(self, *args, lang="en"):
         r = subprocess.run([sys.executable, str(REPO / "make_adventure.py"), *args],
                            capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=300, env={**os.environ, "LANGUAGE": "en", "CYD_LANG": "en"})
+                           timeout=300, env={**os.environ, "LANGUAGE": lang, "CYD_LANG": lang})
         return r.returncode, r.stdout + r.stderr
+
+    def test_lang_option_and_environment(self):
+        self.write("malo/cyd_project.ini", "[project]\ntarget = zx81\n")
+        code, out = self.run_it("--describe", "--lang", "es", str(self.dir / "malo"))
+        self.assertIn("ERROR: Target desconocido: zx81", out)
+        code, out = self.run_it("--describe", str(self.dir / "malo"), lang="es")
+        self.assertIn("ERROR: Target desconocido: zx81", out)
+        code, out = self.run_it("--describe", "--lang", "en", str(self.dir / "malo"), lang="es")
+        self.assertIn("ERROR: Unknown target: zx81", out)
+
+    def test_lang_option_reaches_the_compiler(self):
+        sjasmplus = REPO / "tools" / ("sjasmplus.exe" if os.name == "nt" else "sjasmplus")
+        if not sjasmplus.is_file():
+            self.skipTest("sjasmplus not available")
+        self.run_it("--new", str(self.dir / "idioma"), "48k")
+        code, out = self.run_it("--lang", "es", "--sjasmplus", str(sjasmplus), str(self.dir / "idioma"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("Análisis de código completado", out)
 
     def test_new_and_describe(self):
         code, out = self.run_it("--new", str(self.dir / "aventura"), "48k")
