@@ -1955,7 +1955,9 @@ SAMPLE 3, 40, 255      /* la muestra 003.wav, algo más baja, por la derecha */
 Editor) que se pasa al compilar con `-afb`, sin esperar a que acabe. Suena en los
 canales del segundo AY, así que la música, que va en el primero, no se interrumpe;
 si los tres están ocupados, sustituye al efecto que lleva más tiempo sonando. Sin
-banco, el comando es ignorado.
+banco, el comando es ignorado. Con una canción TurboSound, que también usa el
+segundo AY, el efecto tapa uno de sus canales mientras suena y después la canción
+sigue en él.
 
 ### PICTURE varexpression
 

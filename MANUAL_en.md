@@ -1956,7 +1956,9 @@ SAMPLE 3, 40, 255      /* sample 003.wav, somewhat lower, on the right */
 format) given with `-afb` when compiling, without waiting for it to end. It sounds
 on the channels of the second AY, so the music, on the first one, is not
 interrupted; if the three are busy, it replaces the effect that has been sounding
-longest. Without a bank, the command is ignored.
+longest. Without a bank, the command is ignored. With a TurboSound song, which also
+uses the second AY, the effect covers one of its channels while it sounds, and then
+the song goes on in it.
 
 ### PICTURE varexpression
 

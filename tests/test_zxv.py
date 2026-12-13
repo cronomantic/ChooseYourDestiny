@@ -110,6 +110,22 @@ class TestPacking(unittest.TestCase):
             self.assertEqual((data, real, rcrc), (raw, len(raw), zlib.crc32(raw) & 0xFFFFFFFF))
 
 
+def _banks(path):
+    """{name: data} of the banks at the end of a .zxv."""
+    raw = Path(path).read_bytes()
+    index_at, index_len = struct.unpack("<II", raw[-8:])
+    index = raw[index_at:index_at + index_len]
+    out = {}
+    for i in range(struct.unpack_from("<I", index)[0]):
+        e = index[16 + 48 * i:16 + 48 * (i + 1)]
+        off, stored = struct.unpack_from("<II", e, 20)
+        data = raw[off:off + stored]
+        if e[17] == cydc_zxv.BANK_DEFLATE:
+            data = zlib.decompress(data, -15)
+        out[e[:16].rstrip(b"\0").decode()] = data
+    return out
+
+
 def _build(source, wd, *extra):
     src = Path(wd) / "t.cyd"
     src.write_text(source, encoding="utf-8")
@@ -608,6 +624,21 @@ SET stBase TO 0 : GOSUB strPrint : WAITKEY ]]"""
         self.assertIn(std[15], colours)
         self.assertEqual(flags[0], 0x42)    # ink 2 + bright
         self.assertEqual(flags[1], 0x02)    # C, D: ink 2, no bright
+
+    def test_zxm_and_turbosound_tracks(self):
+        """TRACKS: NNN.zxm when there is no NNN.pt3 (the .pt3 first if both);
+        a TurboSound module is a .pt3. All go as they are (the SDK's library
+        plays them: on the PC they are only packed)."""
+        with tempfile.TemporaryDirectory() as wd:
+            trk = Path(wd) / "TRACKS"
+            trk.mkdir()
+            zxm, pt3, ts = b"ZXM-song" * 40, b"PT3-song" * 40, b"TS-song!" * 60
+            (trk / "000.zxm").write_bytes(zxm)
+            (trk / "001.pt3").write_bytes(pt3)
+            (trk / "001.zxm").write_bytes(b"not this one")
+            (trk / "002.pt3").write_bytes(ts)
+            banks = _banks(_build("[[ TRACK 0 : PLAY 1 : WAITKEY ]]", wd, "-trk", str(trk)))
+        self.assertEqual((banks["t0"], banks["t1"], banks["t2"]), (zxm, pt3, ts))
 
     def test_border_0_15(self):
         """BORDER 8-15 on ZX-V: any of the 16 colours; above 15, nothing."""

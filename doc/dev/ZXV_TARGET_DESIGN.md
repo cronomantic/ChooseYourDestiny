@@ -556,8 +556,18 @@ esos comandos en los demas targets con un error claro.
 - **Verificado**: arnes (`test_sample_and_ayfx`, `TestSamples`: PCM, ADPCM y
   su error, WAV de 8 bits en estereo) y emulador de ZX-V: la muestra suena
   1 s a 440 Hz, el AYFX despues; con musica PT3, el audio es identico con y
-  sin `AYFX` salvo mientras suena cada efecto. Sin modulo TurboSound ni
-  `.zxm` de prueba: esos formatos solo se han compilado.
+  sin `AYFX` salvo mientras suena cada efecto.
+- **TurboSound y `.zxm`, oidos** (13 dic 2026, en el emulador de ZX-V, sin
+  modulos de esos formatos a mano): un TurboSound hecho con dos PT3 del SDK
+  (los dos modulos seguidos y el pie `PT3!`/`PT3!`/`02TS`) da un audio que es
+  exactamente la suma de sus dos modulos tocados por separado (correlacion
+  1,000): suenan los dos AY. Un `.zxm` hecho con `zxv-music` de un MOD propio
+  (una onda de 32 puntos en bucle y un ruido) toca su escala de C-2 a C-3
+  (259-518 Hz) a su tempo, y un `SAMPLE` de 1000 Hz a la vez suena su segundo
+  sin pisar las muestras del `.zxm` (estas van detras de las de `SAMPLE`,
+  `zxv_music_samples`). Con TurboSound, un `AYFX` tapa un canal del segundo AY
+  mientras suena (`overlay` de la biblioteca). En el PC (`test_zxv`) solo se
+  comprueba el empaquetado (`test_zxm_and_turbosound_tracks`).
 - **Proyecto con target `zxv`** (hecho, 6 dic 2026): `cyd_project.TARGETS`
   incluye `zxv`; claves `samples` (`SAMPLES`), `ayfx` (`AYFX.afb`) y
   `zxv_mode` (0 o 1), que `compiler_args` solo pasa con el target `zxv` (el
